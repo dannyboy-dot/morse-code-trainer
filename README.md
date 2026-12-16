@@ -10,7 +10,11 @@ A small, dependency-free web app for learning Morse code by ear. Open `index.htm
   - single characters (press the key or tap the on-screen button)
   - random groups of five
   - words built from the characters you know
-- **Send**: practise sending with a straight key. Hold <kbd>Space</kbd> or the on-screen key (works on touch screens). The decoder adapts to your rhythm, and a target word shows the pattern for the next letter.
+- **Send**: practise sending. Two ways to key:
+  - **Hold key**: a straight key. Hold <kbd>Space</kbd> or the on-screen button (works on touch screens). The decoder adapts to your rhythm.
+  - **Dit & dah buttons**: tap a dit button and a dah button (or <kbd>←</kbd> <kbd>→</kbd>) to build each letter, with no timing needed. A letter is accepted as soon as it matches the target, or tap *Next letter* (<kbd>Enter</kbd>).
+
+  A target word shows the pattern for the next letter, or switch on free keying to send anything.
 - **Translate**: text to Morse and Morse to text, detected automatically, with playback that highlights each character as it sounds.
 
 ## Sound settings
@@ -33,7 +37,9 @@ Settings and per-character progress are saved in your browser's `localStorage`.
 | Listen | any character | answer (single-character mode) |
 | Listen | <kbd>Enter</kbd> | replay (single-character mode) / check or next (groups and words) |
 | Listen | <kbd>Esc</kbd> | stop |
-| Send | <kbd>Space</kbd> | key down / up |
+| Send (hold key) | <kbd>Space</kbd> | key down / up |
+| Send (buttons) | <kbd>←</kbd> / <kbd>→</kbd> | dit / dah |
+| Send (buttons) | <kbd>Enter</kbd> | next letter |
 | Send | <kbd>Backspace</kbd> | undo the last letter |
 
 ## Running locally

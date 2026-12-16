@@ -33,6 +33,7 @@
 * { box-sizing: border-box; }
 
 html, body { margin: 0; }
+[hidden] { display: none !important; }
 
 /* No double-tap-to-zoom on phones when tapping buttons quickly (pinch zoom still works) */
 html, button, input, select, textarea, label { touch-action: manipulation; }
@@ -367,6 +368,63 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   border-color: var(--accent);
   color: var(--accent);
 }
+
+.key[hidden] { display: none; }
+
+/* Hold key / dit & dah switch */
+.seg {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 1rem;
+  border-radius: 999px;
+  background: var(--bg-sunk);
+}
+.seg button {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.4rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+/* Dit & dah buttons */
+.dd-pad { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; width: 100%; }
+.dd-pad[hidden] { display: none; }
+.dd-row { display: flex; gap: 0.75rem; justify-content: center; width: 100%; max-width: 420px; }
+.dd-row.small { flex-wrap: wrap; gap: 0.5rem; }
+.dd-btn {
+  flex: 1;
+  height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  border-radius: 20px;
+  border: 2px solid var(--line);
+  background: var(--bg-sunk);
+  color: var(--muted);
+  font: 600 1rem var(--mono);
+  letter-spacing: 0.15em;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: border-color 80ms, background 80ms;
+}
+.dd-btn:hover { border-color: var(--accent); }
+.dd-btn.flash, .dd-btn:active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg-sunk));
+  color: var(--text);
+}
+.dd-btn i { display: block; height: 16px; border-radius: 8px; background: var(--accent); }
+.dd-btn .sym-dit { width: 16px; }
+.dd-btn .sym-dah { width: 48px; }
 
 /* ---------- Translate ---------- */
 textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 1rem; line-height: 1.6; }

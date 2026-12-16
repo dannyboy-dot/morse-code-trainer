@@ -121,8 +121,14 @@
     <!-- SEND -->
     <section id="tab-send" class="panel" role="tabpanel" hidden>
       <div class="panel-head">
-        <h2>Send with a straight key</h2>
-        <p>Hold <kbd>Space</kbd> (or press the key below) for each dit and dah. Pause for a letter break, pause longer for a space. <kbd>Backspace</kbd> undoes a letter.</p>
+        <h2>Send Morse</h2>
+        <p id="sendHelpKey">Hold <kbd>Space</kbd> (or press the button below) for each dit and dah. Pause for a letter break, pause longer for a space. <kbd>Backspace</kbd> undoes a letter.</p>
+        <p id="sendHelpButtons" hidden>Tap <strong>dit</strong> and <strong>dah</strong> to build each letter (or use <kbd>←</kbd> <kbd>→</kbd>). The letter is accepted once it matches, or tap <strong>Next letter</strong> (<kbd>Enter</kbd>). <kbd>Backspace</kbd> undoes.</p>
+      </div>
+
+      <div class="seg" role="group" aria-label="How to send">
+        <button type="button" data-input="key" aria-pressed="true">Hold key</button>
+        <button type="button" data-input="buttons" aria-pressed="false">Dit &amp; dah buttons</button>
       </div>
 
       <div class="controls">
@@ -138,6 +144,17 @@
         <div class="decoded" id="sendDecoded" aria-live="polite"></div>
         <div class="buffer" id="sendBuffer">&nbsp;</div>
         <button id="keyBtn" class="key" aria-label="Morse key: press and hold"></button>
+        <div id="ddPad" class="dd-pad" hidden>
+          <div class="dd-row">
+            <button type="button" id="ditBtn" class="dd-btn" aria-label="dit"><i class="sym-dit"></i><span>dit</span></button>
+            <button type="button" id="dahBtn" class="dd-btn" aria-label="dah"><i class="sym-dah"></i><span>dah</span></button>
+          </div>
+          <div class="dd-row small">
+            <button type="button" id="ddBack" class="btn">⌫ Undo</button>
+            <button type="button" id="ddNext" class="btn primary">Next letter</button>
+            <button type="button" id="ddSpace" class="btn" hidden>Space</button>
+          </div>
+        </div>
         <div class="buttons">
           <button id="sendClear" class="btn">Clear</button>
           <button id="sendSkip" class="btn">New word</button>

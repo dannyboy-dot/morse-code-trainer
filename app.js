@@ -46,7 +46,7 @@ const store = {
   },
 };
 
-const DEFAULTS = { wpm: 20, fwpm: 10, freq: 600, volume: 0.6, sendWpm: 12, kochLevel: 2, listenMode: 'char' };
+const DEFAULTS = { wpm: 20, fwpm: 10, freq: 600, volume: 0.6, sendWpm: 12, sendInput: 'key', kochLevel: 2, listenMode: 'char' };
 const settings = { ...DEFAULTS, ...store.get('settings', {}) };
 const saveSettings = () => store.set('settings', settings);
 
@@ -1066,6 +1066,91 @@ $('#sendHint').addEventListener('click', (e) => {
   if (S.target) play(S.target);
 });
 
+function sendUndo() {
+  clearTimeout(S.letterTimer);
+  clearTimeout(S.wordTimer);
+  if (S.buffer) S.buffer = S.buffer.slice(0, -1);
+  else S.text = S.text.slice(0, -1);
+  renderSend();
+}
+
+// ----- Dit & dah buttons mode: tap symbols instead of timing a held key -----
+const ddPad = $('#ddPad');
+const segButtons = [...document.querySelectorAll('.seg button')];
+const usingButtons = () => settings.sendInput === 'buttons';
+
+function setSendInput(mode) {
+  settings.sendInput = mode === 'buttons' ? 'buttons' : 'key';
+  saveSettings();
+  keyUp();
+  sendClear();
+  const buttons = usingButtons();
+  segButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.input === settings.sendInput)));
+  keyBtn.hidden = buttons;
+  ddPad.hidden = !buttons;
+  $('#sendHelpKey').hidden = buttons;
+  $('#sendHelpButtons').hidden = !buttons;
+  $('#ddSpace').hidden = !sendFree.checked;
+}
+segButtons.forEach((b) => b.addEventListener('click', () => setSendInput(b.dataset.input)));
+sendFree.addEventListener('change', () => { $('#ddSpace').hidden = !sendFree.checked; });
+
+// A short tone the length of a dit or dah at the sending speed
+function beep(sym) {
+  const c = audio();
+  stop();
+  const dit = 1.2 / settings.sendWpm;
+  const len = sym === '.' ? dit : 3 * dit;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.frequency.value = settings.freq;
+  g.gain.value = 0;
+  osc.connect(g).connect(master);
+  const t = c.currentTime + 0.01;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(1, t + 0.005);
+  g.gain.setValueAtTime(1, t + len - 0.005);
+  g.gain.linearRampToValueAtTime(0, t + len);
+  osc.start(t);
+  osc.stop(t + len + 0.02);
+  keyIsDown = true;
+  clearTimeout(beep.timer);
+  beep.timer = setTimeout(() => { keyIsDown = false; }, len * 1000);
+}
+
+// The letter the sender should key next, if they're on track for the target
+function expectedNext() {
+  if (!S.target) return null;
+  const typed = S.text.replace(/ /g, '');
+  return S.target.startsWith(typed) ? S.target[typed.length] || null : null;
+}
+
+function tapSymbol(sym) {
+  clearTimeout(S.letterTimer);
+  clearTimeout(S.wordTimer);
+  if (S.buffer.length >= 7) return; // no Morse character is longer
+  S.buffer += sym;
+  beep(sym);
+  const btn = sym === '.' ? $('#ditBtn') : $('#dahBtn');
+  btn.classList.add('flash');
+  setTimeout(() => btn.classList.remove('flash'), 120);
+  renderSend();
+  const expected = expectedNext();
+  if (expected && S.buffer === MORSE[expected]) {
+    S.letterTimer = setTimeout(endLetter, 350); // matched: accept it right away
+  }
+}
+
+$('#ditBtn').addEventListener('click', () => tapSymbol('.'));
+$('#dahBtn').addEventListener('click', () => tapSymbol('-'));
+$('#ddNext').addEventListener('click', () => { clearTimeout(S.letterTimer); endLetter(); });
+$('#ddBack').addEventListener('click', sendUndo);
+$('#ddSpace').addEventListener('click', () => {
+  clearTimeout(S.letterTimer);
+  endLetter();
+  endWord();
+});
+
 // ---------- TRANSLATE ----------
 const transIn = $('#transIn');
 const transOut = $('#transOut');
@@ -1162,16 +1247,21 @@ $('#transCopy').addEventListener('click', async (e) => {
 const isTyping = (el) => el && el.matches && el.matches('input:not([type=range]):not([type=checkbox]), select, textarea');
 
 document.addEventListener('keydown', (e) => {
-  if (activeTab === 'send' && e.code === 'Space' && !isTyping(e.target)) {
-    e.preventDefault();
-    if (!e.repeat) keyDown();
-    return;
-  }
-  if (activeTab === 'send' && e.key === 'Backspace' && !isTyping(e.target)) {
-    e.preventDefault();
-    if (S.buffer) S.buffer = ''; else S.text = S.text.slice(0, -1);
-    renderSend();
-    return;
+  if (activeTab === 'send' && !isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === 'Backspace') { e.preventDefault(); sendUndo(); return; }
+    if (usingButtons()) {
+      if (e.repeat) return;
+      if (e.key === 'ArrowLeft' || e.key === '.') { e.preventDefault(); tapSymbol('.'); }
+      else if (e.key === 'ArrowRight' || e.key === '-') { e.preventDefault(); tapSymbol('-'); }
+      else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(S.letterTimer); endLetter(); }
+      else if (e.code === 'Space') { e.preventDefault(); if (sendFree.checked) { endLetter(); endWord(); } }
+      return;
+    }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) keyDown();
+      return;
+    }
   }
 
   if (activeTab === 'letters') {
@@ -1195,11 +1285,12 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => {
   if (activeTab === 'send' && e.code === 'Space' && !isTyping(e.target)) {
     e.preventDefault();
-    keyUp();
+    if (!usingButtons()) keyUp();
   }
 });
 
 // ---------- Boot ----------
+setSendInput(settings.sendInput);
 buildChart();
 renderCharset();
 renderScore();
