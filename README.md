@@ -1,0 +1,44 @@
+# Morse Code Trainer
+
+A small, dependency-free web app for learning Morse code by ear. Open `index.html` in a browser and start practising. No build step, no server needed.
+
+## Features
+
+- **Learn**: a reference chart of letters, numbers and punctuation. Tap any character to hear it. A bar under each one shows your recent copy accuracy.
+- **Listen**: Koch-method copy practice. Start with two characters (K, M) at full speed and add one more whenever you reach 90% accuracy over your last 20 tries. Characters you get wrong come up more often. Three modes:
+  - single characters (just press the key you hear)
+  - random groups of five
+  - words built from the characters you know
+- **Send**: practise sending with a straight key. Hold <kbd>Space</kbd> or the on-screen key (works on touch screens). The decoder adapts to your rhythm, and a target word shows the pattern for the next letter.
+- **Translate**: text to Morse and Morse to text, detected automatically, with playback that highlights each character as it sounds.
+
+## Sound settings
+
+| Setting | What it does |
+| --- | --- |
+| Character speed | How fast each character is sent (WPM, PARIS standard) |
+| Effective speed | Farnsworth spacing: stretches the gaps between characters while keeping the characters themselves fast |
+| Tone | Sidetone pitch in Hz |
+| Volume | Output level |
+
+Settings and per-character progress are saved in your browser's `localStorage`.
+
+## Keyboard shortcuts
+
+| Where | Key | Action |
+| --- | --- | --- |
+| Listen | any character | answer (single-character mode) |
+| Listen | <kbd>Enter</kbd> | replay (single-character mode) / check or next (groups and words) |
+| Listen | <kbd>Esc</kbd> | stop |
+| Send | <kbd>Space</kbd> | key down / up |
+| Send | <kbd>Backspace</kbd> | undo the last letter |
+
+## Running locally
+
+Open `index.html` directly, or serve the folder:
+
+```bash
+python3 -m http.server 8000
+```
+
+then visit http://localhost:8000.

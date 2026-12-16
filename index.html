@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Morse Code Trainer</title>
+  <meta name="description" content="Learn Morse code by ear: Koch-method listening drills, a straight-key sending practice, a reference chart and a translator." />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span id="lamp" class="lamp" aria-hidden="true"></span>
+      <h1>Morse Trainer</h1>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="learn" aria-selected="true">Learn</button>
+      <button role="tab" data-tab="listen">Listen</button>
+      <button role="tab" data-tab="send">Send</button>
+      <button role="tab" data-tab="translate">Translate</button>
+    </nav>
+    <button id="settingsBtn" class="icon-btn" aria-expanded="false" aria-controls="settings" title="Sound settings">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+      <span>Sound</span>
+    </button>
+  </header>
+
+  <section id="settings" class="settings" hidden>
+    <label>Character speed <output id="wpmOut"></output>
+      <input id="wpm" type="range" min="5" max="40" step="1" />
+    </label>
+    <label>Effective speed <output id="fwpmOut"></output>
+      <input id="fwpm" type="range" min="3" max="40" step="1" />
+    </label>
+    <label>Tone <output id="freqOut"></output>
+      <input id="freq" type="range" min="300" max="1000" step="10" />
+    </label>
+    <label>Volume <output id="volOut"></output>
+      <input id="volume" type="range" min="0" max="1" step="0.05" />
+    </label>
+    <p class="hint">Characters play at full speed; the effective speed stretches the gaps between them (Farnsworth timing), so you learn each letter as a sound instead of counting dots.</p>
+  </section>
+
+  <main>
+    <!-- LEARN -->
+    <section id="tab-learn" class="panel" role="tabpanel">
+      <div class="panel-head">
+        <h2>Reference chart</h2>
+        <p>Tap a character to hear it. The bar under each one shows how well you've copied it in Listen practice.</p>
+      </div>
+      <h3 class="group-title">Letters</h3>
+      <div class="chart" id="chartLetters"></div>
+      <h3 class="group-title">Numbers</h3>
+      <div class="chart" id="chartNumbers"></div>
+      <h3 class="group-title">Punctuation</h3>
+      <div class="chart" id="chartPunct"></div>
+    </section>
+
+    <!-- LISTEN -->
+    <section id="tab-listen" class="panel" role="tabpanel" hidden>
+      <div class="panel-head">
+        <h2>Listen &amp; copy</h2>
+        <p>Koch method: start with two characters at full speed and add one more whenever you copy 90% correctly.</p>
+      </div>
+
+      <div class="controls">
+        <label class="inline">Characters
+          <input id="kochLevel" type="number" min="2" max="40" value="2" />
+        </label>
+        <label class="inline">Mode
+          <select id="listenMode">
+            <option value="char">Single characters</option>
+            <option value="group">Groups of 5</option>
+            <option value="word">Words</option>
+          </select>
+        </label>
+      </div>
+      <div class="charset" id="charset" aria-label="Characters in play"></div>
+
+      <div class="stage" id="listenStage">
+        <div class="big-display" id="listenDisplay" aria-live="polite">Press Start</div>
+        <div class="sub-display" id="listenSub"></div>
+        <form id="groupForm" class="answer-row" hidden autocomplete="off">
+          <input id="groupInput" type="text" autocapitalize="characters" spellcheck="false" placeholder="Type what you heard, then Enter" />
+          <button type="submit" class="btn">Check</button>
+        </form>
+        <div class="buttons">
+          <button id="listenStart" class="btn primary">Start</button>
+          <button id="listenReplay" class="btn" disabled>Replay <kbd>Enter</kbd></button>
+          <button id="listenStop" class="btn ghost" disabled>Stop <kbd>Esc</kbd></button>
+        </div>
+      </div>
+
+      <div class="scoreboard">
+        <div><span id="scoreRight">0</span><small>correct</small></div>
+        <div><span id="scoreTotal">0</span><small>tried</small></div>
+        <div><span id="scorePct">–</span><small>accuracy</small></div>
+        <div><span id="scoreStreak">0</span><small>streak</small></div>
+      </div>
+      <div id="levelUp" class="level-up" hidden>
+        <span id="levelUpText"></span>
+        <button id="levelUpBtn" class="btn primary small">Add it</button>
+      </div>
+    </section>
+
+    <!-- SEND -->
+    <section id="tab-send" class="panel" role="tabpanel" hidden>
+      <div class="panel-head">
+        <h2>Send with a straight key</h2>
+        <p>Hold <kbd>Space</kbd> (or press the key below) for each dit and dah. Pause for a letter break, pause longer for a space. <kbd>Backspace</kbd> undoes a letter.</p>
+      </div>
+
+      <div class="controls">
+        <label class="inline">Sending speed <output id="sendWpmOut"></output>
+          <input id="sendWpm" type="range" min="5" max="30" step="1" />
+        </label>
+        <label class="inline check"><input id="sendFree" type="checkbox" /> Free keying (no target)</label>
+      </div>
+
+      <div class="stage">
+        <div class="target" id="sendTarget" aria-live="polite"></div>
+        <div class="target-code" id="sendTargetCode"></div>
+        <div class="decoded" id="sendDecoded" aria-live="polite"></div>
+        <div class="buffer" id="sendBuffer">&nbsp;</div>
+        <button id="keyBtn" class="key" aria-label="Morse key: press and hold">KEY</button>
+        <div class="buttons">
+          <button id="sendClear" class="btn">Clear</button>
+          <button id="sendSkip" class="btn">New word</button>
+          <button id="sendHint" class="btn ghost">Play it for me</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRANSLATE -->
+    <section id="tab-translate" class="panel" role="tabpanel" hidden>
+      <div class="panel-head">
+        <h2>Translator</h2>
+        <p>Type text to get Morse, or paste Morse (dots, dashes, <code>/</code> between words) to get text.</p>
+      </div>
+      <textarea id="transIn" rows="4" spellcheck="false" placeholder="SOS or ... --- ...">CQ CQ DE MORSE TRAINER</textarea>
+      <div class="trans-meta" id="transMode"></div>
+      <div class="trans-out" id="transOut"></div>
+      <div class="buttons left">
+        <button id="transPlay" class="btn primary">Play</button>
+        <button id="transStop" class="btn ghost" disabled>Stop</button>
+        <button id="transCopy" class="btn">Copy result</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Timing follows the PARIS standard. Your progress is saved in this browser only.</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
