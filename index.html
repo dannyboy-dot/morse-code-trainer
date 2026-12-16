@@ -6,7 +6,7 @@
   <title>Morse Code Trainer</title>
   <meta name="description" content="Learn Morse code by ear: Koch-method listening drills, a straight-key sending practice, a reference chart and a translator." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314161b'/%3E%3Crect x='10' y='26' width='12' height='12' rx='6' fill='%23f2a541'/%3E%3Crect x='28' y='26' width='26' height='12' rx='6' fill='%23f2a541'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <header class="topbar">
@@ -85,6 +85,7 @@
         <label class="inline">Sending speed <output class="send-wpm-out"></output>
           <input class="send-wpm" type="range" min="5" max="30" step="1" />
         </label>
+        <label class="inline check"><input class="show-guide" type="checkbox" /> Show guide (dit-dah patterns)</label>
         <label class="inline check"><input id="sendFree" type="checkbox" /> Free keying (no target)</label>
       </div>
 
@@ -109,7 +110,7 @@
         <label class="inline">Sending speed <output class="send-wpm-out"></output>
           <input class="send-wpm" type="range" min="5" max="30" step="1" />
         </label>
-        <label class="inline check"><input id="sentenceHints" type="checkbox" /> Show the next letter's pattern</label>
+        <label class="inline check"><input class="show-guide" type="checkbox" /> Show guide (next letter's pattern)</label>
       </div>
 
       <div class="stage send-stage sentence-mode"></div>
@@ -201,6 +202,6 @@
     Sound is blocked by the browser. Tap anywhere to turn it on.
   </div>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

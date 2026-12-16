@@ -46,7 +46,7 @@ const store = {
   },
 };
 
-const DEFAULTS = { wpm: 20, fwpm: 10, freq: 600, volume: 0.6, sendWpm: 12, sendInput: 'key', sendSet: 'words', sentenceHints: true, kochLevel: 2, listenMode: 'char' };
+const DEFAULTS = { wpm: 20, fwpm: 10, freq: 600, volume: 0.6, sendWpm: 12, sendInput: 'key', sendSet: 'words', showGuide: true, kochLevel: 2, listenMode: 'char' };
 const settings = { ...DEFAULTS, ...store.get('settings', {}) };
 const saveSettings = () => store.set('settings', settings);
 
@@ -1066,9 +1066,11 @@ class Sender {
         tEl.append(wEl);
       });
 
-      if (this.opts.sentence) {
+      if (!settings.showGuide) {
+        // No guide: you have to know the patterns yourself
+      } else if (this.opts.sentence) {
         const next = this.letters[matched];
-        if (next && settings.sentenceHints) cEl.append(el('span', 'hint-letter', next), codeEl(MORSE[next]));
+        if (next) cEl.append(el('span', 'hint-letter', next), codeEl(MORSE[next]));
       } else {
         [...this.letters].forEach((ch, i) => {
           const c = codeEl(MORSE[ch]);
@@ -1206,12 +1208,17 @@ function renderWpmBoard() {
   $('#wpmEmpty').hidden = wpmHistory.length > 0;
 }
 
-const sentenceHints = $('#sentenceHints');
-sentenceHints.checked = settings.sentenceHints;
-sentenceHints.addEventListener('change', () => {
-  settings.sentenceHints = sentenceHints.checked;
-  saveSettings();
-  senders.sentence.render();
+// "Show guide" switch, on both sending tabs: hides the dit-dah patterns of the target
+const guideToggles = [...document.querySelectorAll('.show-guide')];
+if (store.get('settings', {}).sentenceHints === false && store.get('settings', {}).showGuide === undefined) settings.showGuide = false;
+guideToggles.forEach((box) => {
+  box.checked = settings.showGuide;
+  box.addEventListener('change', () => {
+    settings.showGuide = box.checked;
+    saveSettings();
+    guideToggles.forEach((b) => { b.checked = settings.showGuide; });
+    Object.values(senders).forEach((s) => s.render());
+  });
 });
 
 $('#wpmReset').addEventListener('click', () => {
