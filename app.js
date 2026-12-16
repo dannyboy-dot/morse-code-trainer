@@ -281,16 +281,6 @@ function el(tag, cls, text) {
   return node;
 }
 
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-function shuffle(arr) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
 // ---------- Tabs ----------
 const tabButtons = [...document.querySelectorAll('.tabs button')];
 let activeTab = 'learn';
@@ -298,13 +288,11 @@ let activeTab = 'learn';
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = 'learn';
   if (activeTab === 'listen' && name !== 'listen') listenStop();
-  if (activeTab === 'letters') lessonStop();
   stop();
   activeTab = name;
   for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== 'tab-' + name;
   if (name === 'learn') renderChart();
-  if (name === 'letters') { renderLessons(); renderMeet(false); }
   if (name === 'send') newSendTarget();
   if (name === 'translate') translate();
   history.replaceState(null, '', '#' + name);
@@ -644,272 +632,6 @@ replayBtn.addEventListener('click', () => { replay(); if (!groupForm.hidden) gro
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------- LETTERS & NUMBERS LEARNER ----------
-const ALL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-const ALL_DIGITS = '1234567890'.split('');
-const LESSONS = [
-  ...['ETIM', 'ANSO', 'HURW', 'DKGB', 'FLPJ', 'CQVX', 'YZ'].map((s) => ({ group: 'Letters', chars: s.split('') })),
-  { group: 'Letters', chars: ALL_LETTERS, review: true, title: 'Review A–Z' },
-  ...['12345', '67890'].map((s) => ({ group: 'Numbers', chars: s.split('') })),
-  { group: 'Numbers', chars: ALL_DIGITS, review: true, title: 'Review 0–9' },
-];
-const QUIZ_LEN = 10;
-const PASS = 8;
-const lessonsDone = store.get('lessonsDone', {});
-const LL = {
-  lesson: Math.min(Number(store.get('lesson', 0)) || 0, LESSONS.length - 1),
-  phase: 'meet', // meet | quiz | result
-  idx: 0,
-  q: 0,
-  score: 0,
-  current: '',
-  locked: false,
-  token: 0,
-  ui: {},
-};
-const lessonStage = $('#lessonStage');
-
-const lessonTitle = (i) => LESSONS[i].title || LESSONS[i].chars.join(' ');
-// Characters from earlier lessons in the same group: mixed in for review and as distractors
-const priorChars = (i) =>
-  LESSONS.slice(0, i).filter((l) => l.group === LESSONS[i].group && !l.review).flatMap((l) => l.chars);
-
-// "di-dah", "dah-di-di-dit": how operators say the rhythm out loud
-const sayIt = (code) => [...code].map((s, i, a) => (s === '-' ? 'dah' : i === a.length - 1 ? 'dit' : 'di')).join('-');
-
-function renderLessons() {
-  const wrap = $('#lessonList');
-  wrap.replaceChildren();
-  let group = '';
-  LESSONS.forEach((lesson, i) => {
-    if (lesson.group !== group) {
-      group = lesson.group;
-      wrap.append(el('div', 'lesson-group', group));
-    }
-    const b = el('button', 'lesson-btn' + (i === LL.lesson ? ' active' : ''));
-    b.type = 'button';
-    b.append(el('span', 'lesson-chars', lessonTitle(i)));
-    if (lessonsDone[i]) {
-      b.classList.add('done');
-      b.append(el('span', 'lesson-check', '✓'));
-      b.title = 'Completed';
-    }
-    b.addEventListener('click', () => startLesson(i));
-    wrap.append(b);
-  });
-}
-
-function lessonStop() {
-  LL.token++;
-  stop();
-  if (LL.phase === 'quiz') LL.phase = 'meet';
-}
-
-function startLesson(i) {
-  lessonStop();
-  LL.lesson = i;
-  LL.idx = 0;
-  LL.phase = 'meet';
-  store.set('lesson', i);
-  renderLessons();
-  renderMeet(true);
-  lessonStage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-}
-
-function renderMeet(autoplay) {
-  const lesson = LESSONS[LL.lesson];
-  LL.phase = 'meet';
-
-  if (lesson.review) {
-    const grid = el('div', 'review-grid');
-    for (const ch of lesson.chars) {
-      const b = el('button', 'review-chip');
-      b.type = 'button';
-      b.append(el('span', '', ch), codeEl(MORSE[ch]));
-      b.addEventListener('click', () => play(ch));
-      grid.append(b);
-    }
-    const start = el('button', 'btn primary', 'Start quiz');
-    start.addEventListener('click', startQuiz);
-    const buttons = el('div', 'buttons');
-    buttons.append(start);
-    lessonStage.replaceChildren(
-      el('div', 'step', `${lesson.title}: 10 random questions`),
-      grid,
-      buttons,
-    );
-    return;
-  }
-
-  const ch = lesson.chars[LL.idx];
-  const card = el('button', 'meet-card');
-  card.type = 'button';
-  card.setAttribute('aria-label', `Play ${ch}`);
-  const big = codeEl(MORSE[ch]);
-  big.classList.add('big');
-  card.append(el('div', 'meet-letter', ch), big, el('div', 'say-it', sayIt(MORSE[ch])));
-  card.addEventListener('click', () => play(ch));
-
-  const dots = el('div', 'meet-dots');
-  lesson.chars.forEach((c, i) => dots.append(el('span', i === LL.idx ? 'on' : '', c)));
-
-  const back = el('button', 'btn', '◀ Back');
-  back.disabled = LL.idx === 0;
-  back.addEventListener('click', () => { LL.idx--; renderMeet(true); });
-  const again = el('button', 'btn', '▶ Play');
-  again.addEventListener('click', () => play(ch));
-  const last = LL.idx === lesson.chars.length - 1;
-  const next = el('button', 'btn primary', last ? 'Start quiz' : 'Next ▶');
-  next.addEventListener('click', () => {
-    if (last) startQuiz();
-    else { LL.idx++; renderMeet(true); }
-  });
-  const buttons = el('div', 'buttons');
-  buttons.append(back, again, next);
-
-  lessonStage.replaceChildren(
-    el('div', 'step', `Lesson ${LL.lesson + 1} · ${LL.idx + 1} of ${lesson.chars.length}`),
-    card,
-    dots,
-    el('p', 'meet-tip', 'Tap the card to hear it again. Say the rhythm out loud as it plays.'),
-    buttons,
-  );
-  if (autoplay) play(ch);
-}
-
-function startQuiz() {
-  LL.token++;
-  LL.phase = 'quiz';
-  LL.q = 0;
-  LL.score = 0;
-  LL.current = '';
-  nextQuestion();
-}
-
-function nextQuestion() {
-  if (LL.q >= QUIZ_LEN) { showResult(); return; }
-  const own = LESSONS[LL.lesson].chars;
-  const prior = LESSONS[LL.lesson].review ? [] : priorChars(LL.lesson);
-  let ch;
-  do {
-    ch = prior.length && Math.random() < 0.3 ? pick(prior) : pick(own);
-  } while (ch === LL.current);
-  LL.current = ch;
-  LL.locked = false;
-
-  // Distractors: other characters from this lesson first, then earlier ones
-  const others = [
-    ...shuffle(own.filter((c) => c !== ch)),
-    ...shuffle(prior.filter((c) => c !== ch && !own.includes(c))),
-  ].slice(0, 3);
-  const choices = shuffle([ch, ...others]);
-
-  const progress = el('div', 'progress');
-  const bar = el('i');
-  bar.style.width = `${(LL.q / QUIZ_LEN) * 100}%`;
-  progress.append(bar);
-
-  const display = el('div', 'big-display idle', '?');
-  const subline = el('div', 'sub-display', 'Which character is this?');
-  const grid = el('div', 'choices');
-  const buttonsByChar = {};
-  for (const c of choices) {
-    const b = el('button', 'choice', c);
-    b.type = 'button';
-    b.addEventListener('click', () => lessonAnswer(c));
-    buttonsByChar[c] = b;
-    grid.append(b);
-  }
-  const replayQ = el('button', 'btn', '▶ Hear it again');
-  replayQ.addEventListener('click', () => { if (!LL.locked) play(LL.current); });
-  const buttons = el('div', 'buttons');
-  buttons.append(replayQ);
-
-  LL.ui = { display, subline, buttonsByChar, bar };
-  lessonStage.replaceChildren(
-    el('div', 'step', `Question ${LL.q + 1} of ${QUIZ_LEN} · ${LL.score} right`),
-    progress,
-    display,
-    subline,
-    grid,
-    buttons,
-  );
-  play(ch);
-}
-
-async function lessonAnswer(choice) {
-  if (LL.phase !== 'quiz' || LL.locked) return;
-  LL.locked = true;
-  const token = ++LL.token;
-  stop();
-  const target = LL.current;
-  const ok = choice === target;
-  recordStat(target, ok);
-  if (ok) LL.score++;
-  LL.q++;
-
-  const { display, subline, buttonsByChar, bar } = LL.ui;
-  buttonsByChar[target].classList.add('right');
-  if (!ok) buttonsByChar[choice].classList.add('wrong');
-  Object.values(buttonsByChar).forEach((b) => { b.disabled = true; });
-  display.className = 'big-display ' + (ok ? 'good' : 'bad');
-  display.textContent = target;
-  subline.replaceChildren(ok ? 'Correct!' : `Not ${choice}. This is ${target}`, codeEl(MORSE[target]));
-  bar.style.width = `${(LL.q / QUIZ_LEN) * 100}%`;
-
-  if (!ok) {
-    await sleep(300);
-    if (token !== LL.token) return;
-    await play(target);
-  }
-  await sleep(ok ? 650 : 900);
-  if (token === LL.token) nextQuestion();
-}
-
-function showResult() {
-  LL.phase = 'result';
-  const passed = LL.score >= PASS;
-  if (passed) {
-    lessonsDone[LL.lesson] = true;
-    store.set('lessonsDone', lessonsDone);
-  }
-  renderLessons();
-
-  const buttons = el('div', 'buttons');
-  if (passed && LL.lesson < LESSONS.length - 1) {
-    const next = el('button', 'btn primary', 'Next lesson ▶');
-    next.addEventListener('click', () => startLesson(LL.lesson + 1));
-    buttons.append(next);
-  }
-  const retry = el('button', 'btn' + (passed ? '' : ' primary'), 'Try the quiz again');
-  retry.addEventListener('click', startQuiz);
-  const review = el('button', 'btn', 'Go over the characters');
-  review.addEventListener('click', () => { LL.idx = 0; renderMeet(true); });
-  buttons.append(retry, review);
-
-  lessonStage.replaceChildren(
-    el('div', 'result-score ' + (passed ? 'good' : 'bad'), `${LL.score} / ${QUIZ_LEN}`),
-    el('p', 'result-msg', passed
-      ? (LL.lesson < LESSONS.length - 1 ? 'Lesson complete! On to the next one.' : 'You finished every lesson. Try the Listen tab next.')
-      : `Nearly there. Get ${PASS} right to complete this lesson.`),
-    buttons,
-  );
-}
-
-function lessonKey(e) {
-  const k = e.key.toUpperCase();
-  if (LL.phase === 'quiz') {
-    if (e.key === 'Enter') { e.preventDefault(); if (!LL.locked) play(LL.current); return; }
-    if (!LL.locked && LL.ui.buttonsByChar && LL.ui.buttonsByChar[k]) { e.preventDefault(); lessonAnswer(k); }
-    return;
-  }
-  if (LL.phase === 'meet' && !LESSONS[LL.lesson].review) {
-    const n = LESSONS[LL.lesson].chars.length;
-    if (e.key === 'ArrowRight' && LL.idx < n - 1) { LL.idx++; renderMeet(true); }
-    else if (e.key === 'ArrowLeft' && LL.idx > 0) { LL.idx--; renderMeet(true); }
-  }
-}
-
 // ---------- SEND ----------
 const S = {
   down: false,
@@ -921,6 +643,11 @@ const S = {
   letterTimer: 0,
   wordTimer: 0,
   successTimer: 0,
+  failTimer: 0,
+  failed: false, // true while a missed attempt is being shown (input paused)
+  attempt: 1,
+  words: 0, // words completed this session
+  firstTry: 0, // ...of which on the first attempt
 };
 const sendWpm = $('#sendWpm');
 const sendWpmOut = $('#sendWpmOut');
@@ -942,6 +669,7 @@ sendFree.addEventListener('change', () => { sendClear(); newSendTarget(); });
 
 function newSendTarget() {
   clearTimeout(S.successTimer);
+  S.attempt = 1;
   if (sendFree.checked) {
     S.target = '';
   } else {
@@ -951,14 +679,57 @@ function newSendTarget() {
     S.target = next;
   }
   sendClear();
+  setSendStatus(S.target ? 'One attempt: any mistake and you start the word again.' : '');
 }
 
 function sendClear() {
   clearTimeout(S.letterTimer);
   clearTimeout(S.wordTimer);
+  clearTimeout(S.failTimer);
+  S.failed = false;
   S.buffer = '';
   S.text = '';
   renderSend();
+}
+
+function setSendStatus(text, tone = '') {
+  const el = $('#sendStatus');
+  el.textContent = text;
+  el.className = 'send-status' + (tone ? ' ' + tone : '');
+}
+
+// One attempt per word: false as soon as what's been keyed can't become the target
+function onTrack() {
+  if (!S.target) return true;
+  const typed = S.text.replace(/ /g, '');
+  if (!S.target.startsWith(typed)) return false;
+  const expected = S.target[typed.length];
+  if (S.buffer && (!expected || !MORSE[expected].startsWith(S.buffer))) return false;
+  return true;
+}
+
+function failAttempt() {
+  S.failed = true;
+  clearTimeout(S.letterTimer);
+  clearTimeout(S.wordTimer);
+  if (S.buffer) { // show the wrong letter as it was keyed
+    S.text += REVERSE[S.buffer] || '*';
+    S.buffer = '';
+  }
+  renderSend();
+  const decoded = $('#sendDecoded');
+  decoded.classList.remove('shake');
+  void decoded.offsetWidth; // restart the animation
+  decoded.classList.add('shake');
+  setSendStatus(`Mistake! Start ${S.target} again from the first letter.`, 'bad');
+  S.failTimer = setTimeout(() => {
+    S.failed = false;
+    S.attempt++;
+    S.text = '';
+    S.buffer = '';
+    renderSend();
+    setSendStatus(`Attempt ${S.attempt}: send the whole word again.`);
+  }, 1600);
 }
 
 function renderSend() {
@@ -997,10 +768,11 @@ function renderSend() {
     decoded.classList.remove('success');
   }
   $('#sendBuffer').textContent = S.buffer.replace(/\./g, '·').replace(/-/g, '–') || ' ';
+  $('#ddBack').hidden = !!S.target; // no undo when sending a target word
 }
 
 function keyDown() {
-  if (S.down) return;
+  if (S.down || S.failed) return;
   stop();
   S.down = true;
   keyIsDown = true;
@@ -1027,18 +799,25 @@ function keyUp() {
 
   S.buffer += isDit ? '.' : '-';
   renderSend();
+  if (!onTrack()) { failAttempt(); return; }
   S.letterTimer = setTimeout(endLetter, 2.5 * S.unit);
   S.wordTimer = setTimeout(endWord, 6 * S.unit);
 }
 
 function endLetter() {
-  if (!S.buffer) return;
+  if (!S.buffer || S.failed) return;
   S.text += REVERSE[S.buffer] || '*';
   S.buffer = '';
   renderSend();
+  if (!onTrack()) { failAttempt(); return; }
   if (S.target && S.text.replace(/ /g, '') === S.target) {
     clearTimeout(S.wordTimer);
-    S.successTimer = setTimeout(newSendTarget, 1200);
+    S.words++;
+    if (S.attempt === 1) S.firstTry++;
+    const how = S.attempt === 1 ? 'first try!' : `on attempt ${S.attempt}.`;
+    setSendStatus(`Correct, ${how} ${S.firstTry} of ${S.words} words right first time.`, 'good');
+    S.failed = true; // hold input until the next word appears
+    S.successTimer = setTimeout(newSendTarget, 1400);
   }
 }
 
@@ -1059,7 +838,15 @@ keyBtn.addEventListener('pointercancel', keyUp);
 keyBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('blur', keyUp);
 
-$('#sendClear').addEventListener('click', sendClear);
+$('#sendClear').addEventListener('click', () => {
+  if (S.failed) return;
+  const hadInput = S.text || S.buffer;
+  sendClear();
+  if (S.target && hadInput) {
+    S.attempt++;
+    setSendStatus(`Attempt ${S.attempt}: send the whole word again.`);
+  }
+});
 $('#sendSkip').addEventListener('click', newSendTarget);
 $('#sendHint').addEventListener('click', (e) => {
   e.currentTarget.blur();
@@ -1067,6 +854,7 @@ $('#sendHint').addEventListener('click', (e) => {
 });
 
 function sendUndo() {
+  if (S.target || S.failed) return; // one attempt: no undo on target words
   clearTimeout(S.letterTimer);
   clearTimeout(S.wordTimer);
   if (S.buffer) S.buffer = S.buffer.slice(0, -1);
@@ -1126,6 +914,7 @@ function expectedNext() {
 }
 
 function tapSymbol(sym) {
+  if (S.failed) return;
   clearTimeout(S.letterTimer);
   clearTimeout(S.wordTimer);
   if (S.buffer.length >= 7) return; // no Morse character is longer
@@ -1135,6 +924,7 @@ function tapSymbol(sym) {
   btn.classList.add('flash');
   setTimeout(() => btn.classList.remove('flash'), 120);
   renderSend();
+  if (!onTrack()) { failAttempt(); return; }
   const expected = expectedNext();
   if (expected && S.buffer === MORSE[expected]) {
     S.letterTimer = setTimeout(endLetter, 350); // matched: accept it right away
@@ -1262,11 +1052,6 @@ document.addEventListener('keydown', (e) => {
       if (!e.repeat) keyDown();
       return;
     }
-  }
-
-  if (activeTab === 'letters') {
-    if (!isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) lessonKey(e);
-    return;
   }
 
   if (activeTab !== 'listen' || !L.running) return;

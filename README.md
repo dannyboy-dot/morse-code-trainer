@@ -5,16 +5,15 @@ A small, dependency-free web app for learning Morse code by ear. Open `index.htm
 ## Features
 
 - **Learn**: a reference chart of letters, numbers and punctuation. Tap any character to hear it. A bar under each one shows your recent copy accuracy.
-- **Letters & Numbers**: guided lessons. Learn a few characters at a time (E T I M, A N S O, … then 1–5 and 6–0). Each one is shown, played and spelled out ("di-dah"), then a 10-question tap quiz checks you. Get 8 right to complete the lesson. Review quizzes cover all of A–Z and 0–9.
-- **Listen**: Koch-method copy practice. Start with two characters (K, M) at full speed and add one more whenever you reach 90% accuracy over your last 20 tries. Characters you get wrong come up more often. Three modes:
-  - single characters (press the key or tap the on-screen button)
-  - random groups of five
-  - words built from the characters you know
 - **Send**: practise sending. Two ways to key:
   - **Hold key**: a straight key. Hold <kbd>Space</kbd> or the on-screen button (works on touch screens). The decoder adapts to your rhythm.
   - **Dit & dah buttons**: tap a dit button and a dah button (or <kbd>←</kbd> <kbd>→</kbd>) to build each letter, with no timing needed. A letter is accepted as soon as it matches the target, or tap *Next letter* (<kbd>Enter</kbd>).
 
-  A target word shows the pattern for the next letter, or switch on free keying to send anything.
+  A target word shows the pattern for the next letter. You get one attempt per word: a single wrong letter means starting the word again from the first letter. Switch on free keying to send anything (with undo).
+- **Listen**: Koch-method copy practice. Start with two characters (K, M) at full speed and add one more whenever you reach 90% accuracy over your last 20 tries. Characters you get wrong come up more often. Three modes:
+  - single characters (press the key or tap the on-screen button)
+  - random groups of five
+  - words built from the characters you know
 - **Translate**: text to Morse and Morse to text, detected automatically, with playback that highlights each character as it sounds.
 
 ## Sound settings
@@ -40,7 +39,7 @@ Settings and per-character progress are saved in your browser's `localStorage`.
 | Send (hold key) | <kbd>Space</kbd> | key down / up |
 | Send (buttons) | <kbd>←</kbd> / <kbd>→</kbd> | dit / dah |
 | Send (buttons) | <kbd>Enter</kbd> | next letter |
-| Send | <kbd>Backspace</kbd> | undo the last letter |
+| Send (free keying) | <kbd>Backspace</kbd> | undo the last letter |
 
 ## Running locally
 

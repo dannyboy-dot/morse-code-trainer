@@ -15,9 +15,8 @@
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="learn" aria-selected="true">Learn</button>
-      <button role="tab" data-tab="letters" aria-label="Letters and numbers"><span class="long">Letters &amp; Numbers</span><span class="short">ABC 123</span></button>
-      <button role="tab" data-tab="listen">Listen</button>
       <button role="tab" data-tab="send">Send</button>
+      <button role="tab" data-tab="listen">Listen</button>
       <button role="tab" data-tab="translate">Translate</button>
     </nav>
     <button id="settingsBtn" class="icon-btn" aria-expanded="false" aria-controls="settings" title="Sound settings">
@@ -60,14 +59,50 @@
       <div class="chart" id="chartPunct"></div>
     </section>
 
-    <!-- LETTERS -->
-    <section id="tab-letters" class="panel" role="tabpanel" hidden>
+    <!-- SEND -->
+    <section id="tab-send" class="panel" role="tabpanel" hidden>
       <div class="panel-head">
-        <h2>Letters &amp; numbers</h2>
-        <p>Learn the alphabet and the digits a few at a time. Meet each character, then take a 10-question tap quiz. Get 8 right to complete the lesson.</p>
+        <h2>Send Morse</h2>
+        <p id="sendHelpKey">Hold <kbd>Space</kbd> (or press the button below) for each dit and dah. Pause for a letter break, pause longer for a space. One attempt per word: a single mistake means sending the whole word again.</p>
+        <p id="sendHelpButtons" hidden>Tap <strong>dit</strong> and <strong>dah</strong> to build each letter (or use <kbd>←</kbd> <kbd>→</kbd>). The letter is accepted once it matches, or tap <strong>Next letter</strong> (<kbd>Enter</kbd>). One attempt per word: a single mistake means sending the whole word again.</p>
       </div>
-      <div class="lessons" id="lessonList"></div>
-      <div class="stage" id="lessonStage"></div>
+
+      <div class="seg" role="group" aria-label="How to send">
+        <button type="button" data-input="key" aria-pressed="true">Hold key</button>
+        <button type="button" data-input="buttons" aria-pressed="false">Dit &amp; dah buttons</button>
+      </div>
+
+      <div class="controls">
+        <label class="inline">Sending speed <output id="sendWpmOut"></output>
+          <input id="sendWpm" type="range" min="5" max="30" step="1" />
+        </label>
+        <label class="inline check"><input id="sendFree" type="checkbox" /> Free keying (no target)</label>
+      </div>
+
+      <div class="stage">
+        <div class="target" id="sendTarget" aria-live="polite"></div>
+        <div class="target-code" id="sendTargetCode"></div>
+        <div class="decoded" id="sendDecoded" aria-live="polite"></div>
+        <div class="buffer" id="sendBuffer">&nbsp;</div>
+        <div class="send-status" id="sendStatus" aria-live="polite"></div>
+        <button id="keyBtn" class="key" aria-label="Morse key: press and hold"></button>
+        <div id="ddPad" class="dd-pad" hidden>
+          <div class="dd-row">
+            <button type="button" id="ditBtn" class="dd-btn" aria-label="dit"><i class="sym-dit"></i><span>dit</span></button>
+            <button type="button" id="dahBtn" class="dd-btn" aria-label="dah"><i class="sym-dah"></i><span>dah</span></button>
+          </div>
+          <div class="dd-row small">
+            <button type="button" id="ddBack" class="btn">⌫ Undo</button>
+            <button type="button" id="ddNext" class="btn primary">Next letter</button>
+            <button type="button" id="ddSpace" class="btn" hidden>Space</button>
+          </div>
+        </div>
+        <div class="buttons">
+          <button id="sendClear" class="btn">Start over</button>
+          <button id="sendSkip" class="btn">New word</button>
+          <button id="sendHint" class="btn ghost">Play it for me</button>
+        </div>
+      </div>
     </section>
 
     <!-- LISTEN -->
@@ -115,51 +150,6 @@
       <div id="levelUp" class="level-up" hidden>
         <span id="levelUpText"></span>
         <button id="levelUpBtn" class="btn primary small">Add it</button>
-      </div>
-    </section>
-
-    <!-- SEND -->
-    <section id="tab-send" class="panel" role="tabpanel" hidden>
-      <div class="panel-head">
-        <h2>Send Morse</h2>
-        <p id="sendHelpKey">Hold <kbd>Space</kbd> (or press the button below) for each dit and dah. Pause for a letter break, pause longer for a space. <kbd>Backspace</kbd> undoes a letter.</p>
-        <p id="sendHelpButtons" hidden>Tap <strong>dit</strong> and <strong>dah</strong> to build each letter (or use <kbd>←</kbd> <kbd>→</kbd>). The letter is accepted once it matches, or tap <strong>Next letter</strong> (<kbd>Enter</kbd>). <kbd>Backspace</kbd> undoes.</p>
-      </div>
-
-      <div class="seg" role="group" aria-label="How to send">
-        <button type="button" data-input="key" aria-pressed="true">Hold key</button>
-        <button type="button" data-input="buttons" aria-pressed="false">Dit &amp; dah buttons</button>
-      </div>
-
-      <div class="controls">
-        <label class="inline">Sending speed <output id="sendWpmOut"></output>
-          <input id="sendWpm" type="range" min="5" max="30" step="1" />
-        </label>
-        <label class="inline check"><input id="sendFree" type="checkbox" /> Free keying (no target)</label>
-      </div>
-
-      <div class="stage">
-        <div class="target" id="sendTarget" aria-live="polite"></div>
-        <div class="target-code" id="sendTargetCode"></div>
-        <div class="decoded" id="sendDecoded" aria-live="polite"></div>
-        <div class="buffer" id="sendBuffer">&nbsp;</div>
-        <button id="keyBtn" class="key" aria-label="Morse key: press and hold"></button>
-        <div id="ddPad" class="dd-pad" hidden>
-          <div class="dd-row">
-            <button type="button" id="ditBtn" class="dd-btn" aria-label="dit"><i class="sym-dit"></i><span>dit</span></button>
-            <button type="button" id="dahBtn" class="dd-btn" aria-label="dah"><i class="sym-dah"></i><span>dah</span></button>
-          </div>
-          <div class="dd-row small">
-            <button type="button" id="ddBack" class="btn">⌫ Undo</button>
-            <button type="button" id="ddNext" class="btn primary">Next letter</button>
-            <button type="button" id="ddSpace" class="btn" hidden>Space</button>
-          </div>
-        </div>
-        <div class="buttons">
-          <button id="sendClear" class="btn">Clear</button>
-          <button id="sendSkip" class="btn">New word</button>
-          <button id="sendHint" class="btn ghost">Play it for me</button>
-        </div>
       </div>
     </section>
 
