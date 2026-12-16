@@ -15,6 +15,7 @@
     </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="learn" aria-selected="true">Learn</button>
+      <button role="tab" data-tab="letters" aria-label="Letters and numbers"><span class="long">Letters &amp; Numbers</span><span class="short">ABC 123</span></button>
       <button role="tab" data-tab="listen">Listen</button>
       <button role="tab" data-tab="send">Send</button>
       <button role="tab" data-tab="translate">Translate</button>
@@ -38,7 +39,10 @@
     <label>Volume <output id="volOut"></output>
       <input id="volume" type="range" min="0" max="1" step="0.05" />
     </label>
-    <p class="hint">Characters play at full speed; the effective speed stretches the gaps between them (Farnsworth timing), so you learn each letter as a sound instead of counting dots.</p>
+    <div class="test-sound">
+      <button id="testSound" class="btn small primary">▶ Test sound</button>
+    </div>
+    <p class="hint">Characters play at full speed; the effective speed stretches the gaps between them (Farnsworth timing), so you learn each letter as a sound instead of counting dots. No sound on a phone? Turn up the media volume, and on older iPhones turn off silent mode.</p>
   </section>
 
   <main>
@@ -54,6 +58,16 @@
       <div class="chart" id="chartNumbers"></div>
       <h3 class="group-title">Punctuation</h3>
       <div class="chart" id="chartPunct"></div>
+    </section>
+
+    <!-- LETTERS -->
+    <section id="tab-letters" class="panel" role="tabpanel" hidden>
+      <div class="panel-head">
+        <h2>Letters &amp; numbers</h2>
+        <p>Learn the alphabet and the digits a few at a time. Meet each character, then take a 10-question tap quiz. Get 8 right to complete the lesson.</p>
+      </div>
+      <div class="lessons" id="lessonList"></div>
+      <div class="stage" id="lessonStage"></div>
     </section>
 
     <!-- LISTEN -->
@@ -80,6 +94,7 @@
       <div class="stage" id="listenStage">
         <div class="big-display" id="listenDisplay" aria-live="polite">Press Start</div>
         <div class="sub-display" id="listenSub"></div>
+        <div class="choices pad" id="listenPad" hidden></div>
         <form id="groupForm" class="answer-row" hidden autocomplete="off">
           <input id="groupInput" type="text" autocapitalize="characters" spellcheck="false" placeholder="Type what you heard, then Enter" />
           <button type="submit" class="btn">Check</button>
@@ -151,6 +166,10 @@
   <footer>
     <span>Timing follows the PARIS standard. Your progress is saved in this browser only.</span>
   </footer>
+
+  <div id="soundToast" class="toast" role="status" hidden>
+    Sound is blocked by the browser. Tap anywhere to turn it on.
+  </div>
 
   <script src="app.js"></script>
 </body>

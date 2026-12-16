@@ -5,8 +5,9 @@ A small, dependency-free web app for learning Morse code by ear. Open `index.htm
 ## Features
 
 - **Learn**: a reference chart of letters, numbers and punctuation. Tap any character to hear it. A bar under each one shows your recent copy accuracy.
+- **Letters & Numbers**: guided lessons. Learn a few characters at a time (E T I M, A N S O, … then 1–5 and 6–0). Each one is shown, played and spelled out ("di-dah"), then a 10-question tap quiz checks you. Get 8 right to complete the lesson. Review quizzes cover all of A–Z and 0–9.
 - **Listen**: Koch-method copy practice. Start with two characters (K, M) at full speed and add one more whenever you reach 90% accuracy over your last 20 tries. Characters you get wrong come up more often. Three modes:
-  - single characters (just press the key you hear)
+  - single characters (press the key or tap the on-screen button)
   - random groups of five
   - words built from the characters you know
 - **Send**: practise sending with a straight key. Hold <kbd>Space</kbd> or the on-screen key (works on touch screens). The decoder adapts to your rhythm, and a target word shows the pattern for the next letter.
@@ -22,6 +23,8 @@ A small, dependency-free web app for learning Morse code by ear. Open `index.htm
 | Volume | Output level |
 
 Settings and per-character progress are saved in your browser's `localStorage`.
+
+**No sound?** Use the *Test sound* button in the Sound panel. Browsers only start audio after you tap or click. On iPhone the app asks for media playback so it works with the silent switch on (iOS 17+). On older iOS, turn off silent mode.
 
 ## Keyboard shortcuts
 

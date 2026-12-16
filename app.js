@@ -79,15 +79,58 @@ let keyOsc = null;
 let keyGain = null;
 let keyIsDown = false;
 
+// Ask for a "playback" audio session so iPhones play sound even in silent mode (Safari 17+)
+function preferPlaybackSession() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* unsupported */ }
+}
+preferPlaybackSession();
+
+// Older iOS: playing an <audio> element once (silent clip) moves the page into the playback category
+let mediaUnlocked = false;
+function unlockMediaElement() {
+  if (mediaUnlocked || navigator.audioSession) return;
+  mediaUnlocked = true;
+  const rate = 8000;
+  const samples = 800;
+  const buf = new ArrayBuffer(44 + samples * 2);
+  const v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + samples * 2, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, samples * 2, true);
+  const el = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
+  el.setAttribute('playsinline', '');
+  el.play().catch(() => { mediaUnlocked = false; });
+}
+
 function audio() {
+  preferPlaybackSession();
+  unlockMediaElement();
   if (!ctx) {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     master = ctx.createGain();
     master.connect(ctx.destination);
+    ctx.onstatechange = () => { if (ctx.state === 'running') $('#soundToast').hidden = true; };
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
   master.gain.value = settings.volume;
+  checkSoundSoon();
   return ctx;
+}
+
+// Browsers only allow sound after a tap/click/key press: unlock on the first one
+['pointerdown', 'keydown', 'touchend'].forEach((type) =>
+  document.addEventListener(type, () => { if (!ctx || ctx.state !== 'running') audio(); }, { capture: true, passive: true }));
+
+// If the audio engine is still blocked, say so instead of failing silently
+let soundCheckTimer = 0;
+function checkSoundSoon() {
+  clearTimeout(soundCheckTimer);
+  soundCheckTimer = setTimeout(() => {
+    const blocked = ctx && ctx.state !== 'running';
+    $('#soundToast').hidden = !blocked;
+  }, 600);
 }
 
 const normalizeText = (text) => text.toUpperCase().replace(/\s+/g, ' ').trim();
@@ -143,7 +186,9 @@ function play(text, { onChar } = {}) {
     }
     osc.onended = () => finish(pb, true);
     osc.start(start);
-    osc.stop(Math.max(t, start + 0.01));
+    // Stop right after the last tone instead of waiting out the trailing gap
+    const lastTone = intervals.length ? intervals[intervals.length - 1][1] : start;
+    osc.stop(lastTone + 0.02);
   });
 }
 
@@ -206,6 +251,9 @@ function codeEl(code) {
   const el = document.createElement('span');
   el.className = 'code';
   el.setAttribute('aria-label', code.replace(/\./g, 'dit ').replace(/-/g, 'dah ').trim());
+  // Width of the pattern in dit-units, so CSS can shrink long codes to fit their box
+  const units = [...code].reduce((sum, s) => sum + (s === '.' ? 1 : 2.75), 0) + 0.5 * (code.length - 1);
+  el.style.setProperty('--units', units.toFixed(2));
   for (const sym of code) {
     const i = document.createElement('i');
     i.className = sym === '.' ? 'dit' : 'dah';
@@ -219,6 +267,30 @@ const accuracy = (ch) => {
   return h.length ? h.filter(Boolean).length / h.length : null;
 };
 
+function recordStat(ch, ok) {
+  const h = (stats[ch] = stats[ch] || []);
+  h.push(ok);
+  if (h.length > 20) h.shift();
+  saveStats();
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 // ---------- Tabs ----------
 const tabButtons = [...document.querySelectorAll('.tabs button')];
 let activeTab = 'learn';
@@ -226,11 +298,13 @@ let activeTab = 'learn';
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = 'learn';
   if (activeTab === 'listen' && name !== 'listen') listenStop();
+  if (activeTab === 'letters') lessonStop();
   stop();
   activeTab = name;
   for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== 'tab-' + name;
   if (name === 'learn') renderChart();
+  if (name === 'letters') { renderLessons(); renderMeet(false); }
   if (name === 'send') newSendTarget();
   if (name === 'translate') translate();
   history.replaceState(null, '', '#' + name);
@@ -270,6 +344,7 @@ for (const [key, s] of Object.entries(sliders)) {
   });
 }
 syncSliders();
+$('#testSound').addEventListener('click', () => play('PARIS'));
 
 // ---------- LEARN ----------
 const groups = {
@@ -349,6 +424,24 @@ function renderCharset() {
     if (i === arr.length - 1) { s.className = 'newest'; s.title = 'Newest character'; }
     wrap.append(s);
   });
+  renderPad();
+}
+
+// Tap-to-answer buttons for single-character mode (phones have no keyboard up)
+function renderPad() {
+  const pad = $('#listenPad');
+  const show = L.running && settings.listenMode === 'char';
+  pad.hidden = !show;
+  if (!show) return;
+  pad.replaceChildren();
+  for (const ch of activeSet()) {
+    const b = el('button', 'choice', ch);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (L.state === 'playing' || L.state === 'awaiting') answerChar(ch);
+    });
+    pad.append(b);
+  }
 }
 
 kochInput.addEventListener('change', () => {
@@ -395,9 +488,7 @@ function makeItem() {
 }
 
 function record(ch, ok) {
-  const h = (stats[ch] = stats[ch] || []);
-  h.push(ok);
-  if (h.length > 20) h.shift();
+  recordStat(ch, ok);
   L.total++;
   if (ok) { L.right++; L.streak++; } else { L.streak = 0; }
   L.recent.push(ok);
@@ -452,6 +543,7 @@ function listenStart() {
   const isChar = settings.listenMode === 'char';
   groupForm.hidden = isChar;
   replayBtn.querySelector('kbd').hidden = !isChar;
+  renderPad();
   listenNext();
 }
 
@@ -464,6 +556,7 @@ function listenStop() {
   stopBtn.disabled = true;
   replayBtn.disabled = true;
   groupForm.hidden = true;
+  renderPad();
   setDisplay('Press Start', 'idle');
   sub.textContent = '';
 }
@@ -476,7 +569,7 @@ async function listenNext() {
   sub.textContent = '';
   if (settings.listenMode === 'char') {
     setDisplay('?', 'idle');
-    sub.textContent = 'Type the character you hear';
+    sub.textContent = 'Tap or type the character you hear';
   } else {
     setDisplay('· · ·', 'idle');
     groupInput.value = '';
@@ -550,6 +643,272 @@ stopBtn.addEventListener('click', listenStop);
 replayBtn.addEventListener('click', () => { replay(); if (!groupForm.hidden) groupInput.focus(); });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- LETTERS & NUMBERS LEARNER ----------
+const ALL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const ALL_DIGITS = '1234567890'.split('');
+const LESSONS = [
+  ...['ETIM', 'ANSO', 'HURW', 'DKGB', 'FLPJ', 'CQVX', 'YZ'].map((s) => ({ group: 'Letters', chars: s.split('') })),
+  { group: 'Letters', chars: ALL_LETTERS, review: true, title: 'Review A–Z' },
+  ...['12345', '67890'].map((s) => ({ group: 'Numbers', chars: s.split('') })),
+  { group: 'Numbers', chars: ALL_DIGITS, review: true, title: 'Review 0–9' },
+];
+const QUIZ_LEN = 10;
+const PASS = 8;
+const lessonsDone = store.get('lessonsDone', {});
+const LL = {
+  lesson: Math.min(Number(store.get('lesson', 0)) || 0, LESSONS.length - 1),
+  phase: 'meet', // meet | quiz | result
+  idx: 0,
+  q: 0,
+  score: 0,
+  current: '',
+  locked: false,
+  token: 0,
+  ui: {},
+};
+const lessonStage = $('#lessonStage');
+
+const lessonTitle = (i) => LESSONS[i].title || LESSONS[i].chars.join(' ');
+// Characters from earlier lessons in the same group: mixed in for review and as distractors
+const priorChars = (i) =>
+  LESSONS.slice(0, i).filter((l) => l.group === LESSONS[i].group && !l.review).flatMap((l) => l.chars);
+
+// "di-dah", "dah-di-di-dit": how operators say the rhythm out loud
+const sayIt = (code) => [...code].map((s, i, a) => (s === '-' ? 'dah' : i === a.length - 1 ? 'dit' : 'di')).join('-');
+
+function renderLessons() {
+  const wrap = $('#lessonList');
+  wrap.replaceChildren();
+  let group = '';
+  LESSONS.forEach((lesson, i) => {
+    if (lesson.group !== group) {
+      group = lesson.group;
+      wrap.append(el('div', 'lesson-group', group));
+    }
+    const b = el('button', 'lesson-btn' + (i === LL.lesson ? ' active' : ''));
+    b.type = 'button';
+    b.append(el('span', 'lesson-chars', lessonTitle(i)));
+    if (lessonsDone[i]) {
+      b.classList.add('done');
+      b.append(el('span', 'lesson-check', '✓'));
+      b.title = 'Completed';
+    }
+    b.addEventListener('click', () => startLesson(i));
+    wrap.append(b);
+  });
+}
+
+function lessonStop() {
+  LL.token++;
+  stop();
+  if (LL.phase === 'quiz') LL.phase = 'meet';
+}
+
+function startLesson(i) {
+  lessonStop();
+  LL.lesson = i;
+  LL.idx = 0;
+  LL.phase = 'meet';
+  store.set('lesson', i);
+  renderLessons();
+  renderMeet(true);
+  lessonStage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function renderMeet(autoplay) {
+  const lesson = LESSONS[LL.lesson];
+  LL.phase = 'meet';
+
+  if (lesson.review) {
+    const grid = el('div', 'review-grid');
+    for (const ch of lesson.chars) {
+      const b = el('button', 'review-chip');
+      b.type = 'button';
+      b.append(el('span', '', ch), codeEl(MORSE[ch]));
+      b.addEventListener('click', () => play(ch));
+      grid.append(b);
+    }
+    const start = el('button', 'btn primary', 'Start quiz');
+    start.addEventListener('click', startQuiz);
+    const buttons = el('div', 'buttons');
+    buttons.append(start);
+    lessonStage.replaceChildren(
+      el('div', 'step', `${lesson.title}: 10 random questions`),
+      grid,
+      buttons,
+    );
+    return;
+  }
+
+  const ch = lesson.chars[LL.idx];
+  const card = el('button', 'meet-card');
+  card.type = 'button';
+  card.setAttribute('aria-label', `Play ${ch}`);
+  const big = codeEl(MORSE[ch]);
+  big.classList.add('big');
+  card.append(el('div', 'meet-letter', ch), big, el('div', 'say-it', sayIt(MORSE[ch])));
+  card.addEventListener('click', () => play(ch));
+
+  const dots = el('div', 'meet-dots');
+  lesson.chars.forEach((c, i) => dots.append(el('span', i === LL.idx ? 'on' : '', c)));
+
+  const back = el('button', 'btn', '◀ Back');
+  back.disabled = LL.idx === 0;
+  back.addEventListener('click', () => { LL.idx--; renderMeet(true); });
+  const again = el('button', 'btn', '▶ Play');
+  again.addEventListener('click', () => play(ch));
+  const last = LL.idx === lesson.chars.length - 1;
+  const next = el('button', 'btn primary', last ? 'Start quiz' : 'Next ▶');
+  next.addEventListener('click', () => {
+    if (last) startQuiz();
+    else { LL.idx++; renderMeet(true); }
+  });
+  const buttons = el('div', 'buttons');
+  buttons.append(back, again, next);
+
+  lessonStage.replaceChildren(
+    el('div', 'step', `Lesson ${LL.lesson + 1} · ${LL.idx + 1} of ${lesson.chars.length}`),
+    card,
+    dots,
+    el('p', 'meet-tip', 'Tap the card to hear it again. Say the rhythm out loud as it plays.'),
+    buttons,
+  );
+  if (autoplay) play(ch);
+}
+
+function startQuiz() {
+  LL.token++;
+  LL.phase = 'quiz';
+  LL.q = 0;
+  LL.score = 0;
+  LL.current = '';
+  nextQuestion();
+}
+
+function nextQuestion() {
+  if (LL.q >= QUIZ_LEN) { showResult(); return; }
+  const own = LESSONS[LL.lesson].chars;
+  const prior = LESSONS[LL.lesson].review ? [] : priorChars(LL.lesson);
+  let ch;
+  do {
+    ch = prior.length && Math.random() < 0.3 ? pick(prior) : pick(own);
+  } while (ch === LL.current);
+  LL.current = ch;
+  LL.locked = false;
+
+  // Distractors: other characters from this lesson first, then earlier ones
+  const others = [
+    ...shuffle(own.filter((c) => c !== ch)),
+    ...shuffle(prior.filter((c) => c !== ch && !own.includes(c))),
+  ].slice(0, 3);
+  const choices = shuffle([ch, ...others]);
+
+  const progress = el('div', 'progress');
+  const bar = el('i');
+  bar.style.width = `${(LL.q / QUIZ_LEN) * 100}%`;
+  progress.append(bar);
+
+  const display = el('div', 'big-display idle', '?');
+  const subline = el('div', 'sub-display', 'Which character is this?');
+  const grid = el('div', 'choices');
+  const buttonsByChar = {};
+  for (const c of choices) {
+    const b = el('button', 'choice', c);
+    b.type = 'button';
+    b.addEventListener('click', () => lessonAnswer(c));
+    buttonsByChar[c] = b;
+    grid.append(b);
+  }
+  const replayQ = el('button', 'btn', '▶ Hear it again');
+  replayQ.addEventListener('click', () => { if (!LL.locked) play(LL.current); });
+  const buttons = el('div', 'buttons');
+  buttons.append(replayQ);
+
+  LL.ui = { display, subline, buttonsByChar, bar };
+  lessonStage.replaceChildren(
+    el('div', 'step', `Question ${LL.q + 1} of ${QUIZ_LEN} · ${LL.score} right`),
+    progress,
+    display,
+    subline,
+    grid,
+    buttons,
+  );
+  play(ch);
+}
+
+async function lessonAnswer(choice) {
+  if (LL.phase !== 'quiz' || LL.locked) return;
+  LL.locked = true;
+  const token = ++LL.token;
+  stop();
+  const target = LL.current;
+  const ok = choice === target;
+  recordStat(target, ok);
+  if (ok) LL.score++;
+  LL.q++;
+
+  const { display, subline, buttonsByChar, bar } = LL.ui;
+  buttonsByChar[target].classList.add('right');
+  if (!ok) buttonsByChar[choice].classList.add('wrong');
+  Object.values(buttonsByChar).forEach((b) => { b.disabled = true; });
+  display.className = 'big-display ' + (ok ? 'good' : 'bad');
+  display.textContent = target;
+  subline.replaceChildren(ok ? 'Correct!' : `Not ${choice}. This is ${target}`, codeEl(MORSE[target]));
+  bar.style.width = `${(LL.q / QUIZ_LEN) * 100}%`;
+
+  if (!ok) {
+    await sleep(300);
+    if (token !== LL.token) return;
+    await play(target);
+  }
+  await sleep(ok ? 650 : 900);
+  if (token === LL.token) nextQuestion();
+}
+
+function showResult() {
+  LL.phase = 'result';
+  const passed = LL.score >= PASS;
+  if (passed) {
+    lessonsDone[LL.lesson] = true;
+    store.set('lessonsDone', lessonsDone);
+  }
+  renderLessons();
+
+  const buttons = el('div', 'buttons');
+  if (passed && LL.lesson < LESSONS.length - 1) {
+    const next = el('button', 'btn primary', 'Next lesson ▶');
+    next.addEventListener('click', () => startLesson(LL.lesson + 1));
+    buttons.append(next);
+  }
+  const retry = el('button', 'btn' + (passed ? '' : ' primary'), 'Try the quiz again');
+  retry.addEventListener('click', startQuiz);
+  const review = el('button', 'btn', 'Go over the characters');
+  review.addEventListener('click', () => { LL.idx = 0; renderMeet(true); });
+  buttons.append(retry, review);
+
+  lessonStage.replaceChildren(
+    el('div', 'result-score ' + (passed ? 'good' : 'bad'), `${LL.score} / ${QUIZ_LEN}`),
+    el('p', 'result-msg', passed
+      ? (LL.lesson < LESSONS.length - 1 ? 'Lesson complete! On to the next one.' : 'You finished every lesson. Try the Listen tab next.')
+      : `Nearly there. Get ${PASS} right to complete this lesson.`),
+    buttons,
+  );
+}
+
+function lessonKey(e) {
+  const k = e.key.toUpperCase();
+  if (LL.phase === 'quiz') {
+    if (e.key === 'Enter') { e.preventDefault(); if (!LL.locked) play(LL.current); return; }
+    if (!LL.locked && LL.ui.buttonsByChar && LL.ui.buttonsByChar[k]) { e.preventDefault(); lessonAnswer(k); }
+    return;
+  }
+  if (LL.phase === 'meet' && !LESSONS[LL.lesson].review) {
+    const n = LESSONS[LL.lesson].chars.length;
+    if (e.key === 'ArrowRight' && LL.idx < n - 1) { LL.idx++; renderMeet(true); }
+    else if (e.key === 'ArrowLeft' && LL.idx > 0) { LL.idx--; renderMeet(true); }
+  }
+}
 
 // ---------- SEND ----------
 const S = {
@@ -812,6 +1171,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (S.buffer) S.buffer = ''; else S.text = S.text.slice(0, -1);
     renderSend();
+    return;
+  }
+
+  if (activeTab === 'letters') {
+    if (!isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) lessonKey(e);
     return;
   }
 

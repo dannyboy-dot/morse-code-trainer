@@ -197,10 +197,20 @@ main {
   width: 0;
 }
 
-.code { display: inline-flex; align-items: center; gap: 4px; min-height: 10px; }
-.code .dit, .code .dah { display: inline-block; height: 8px; border-radius: 4px; background: var(--accent); }
-.code .dit { width: 8px; }
-.code .dah { width: 22px; }
+/* Pattern sizes come from one unit (--u) so a whole code can be scaled to fit its box.
+   --units (set in JS) is the pattern's width in units. */
+.code { --u: 8px; display: inline-flex; align-items: center; gap: calc(var(--u) / 2); max-width: 100%; }
+.code .dit, .code .dah { display: inline-block; flex: none; height: var(--u); border-radius: var(--u); background: var(--accent); }
+.code .dit { width: var(--u); }
+.code .dah { width: calc(var(--u) * 2.75); }
+
+.card, .meet-card, .review-chip { container-type: inline-size; }
+@supports (width: 1cqi) {
+  .card .code { --u: min(8px, calc(100cqi / var(--units, 10))); }
+  .review-chip .code { --u: min(7px, calc(100cqi / var(--units, 10))); }
+}
+.meet-card .code.big { --u: 20px; }
+@supports (width: 1cqi) { .meet-card .code.big { --u: min(20px, calc(80cqi / var(--units, 10))); } }
 
 /* ---------- Controls ---------- */
 .controls { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: center; margin-bottom: 1rem; }
@@ -370,6 +380,143 @@ textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 1
 .trans-out .tok.active { background: var(--accent); color: var(--accent-ink); }
 .trans-out .unknown { color: var(--bad); }
 
+/* ---------- Letters & numbers learner ---------- */
+.lessons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1.25rem; }
+.lesson-group {
+  flex-basis: 100%;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  margin-top: 0.4rem;
+}
+.lesson-btn {
+  font: 600 0.95rem/1 var(--mono);
+  letter-spacing: 0.08em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-raised);
+  color: var(--text);
+  cursor: pointer;
+}
+.lesson-btn:hover { border-color: var(--accent); }
+.lesson-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg-raised)); }
+.lesson-check { color: var(--good); font-family: system-ui, sans-serif; }
+
+.step { font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+
+.meet-card {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 1.5rem 1rem 1.25rem;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--bg-sunk);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.meet-card:hover { border-color: var(--accent); }
+.meet-letter { font: 700 clamp(4.5rem, 22vw, 7rem)/1 var(--mono); }
+.say-it { font-family: var(--mono); font-size: 1.1rem; color: var(--muted); letter-spacing: 0.05em; }
+.meet-dots { display: flex; gap: 0.4rem; }
+.meet-dots span {
+  font: 600 0.85rem var(--mono);
+  width: 1.9rem;
+  height: 1.9rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.meet-dots span.on { border-color: var(--accent); color: var(--accent); }
+.meet-tip { margin: 0; font-size: 0.85rem; color: var(--muted); }
+
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 0.4rem;
+  width: 100%;
+}
+.review-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.3rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-sunk);
+  color: var(--text);
+  font: 600 1.1rem var(--mono);
+  cursor: pointer;
+}
+.review-chip:hover { border-color: var(--accent); }
+
+.progress { width: 100%; max-width: 420px; height: 6px; border-radius: 3px; background: var(--bg-sunk); overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 200ms; }
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.6rem;
+  width: 100%;
+  max-width: 420px;
+}
+.choices[hidden] { display: none; }
+.choice {
+  font: 600 1.9rem/1 var(--mono);
+  padding: 0.9rem 0;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg-sunk);
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 80ms, background 120ms, border-color 120ms;
+}
+.choice:hover:not(:disabled) { border-color: var(--accent); }
+.choice:active:not(:disabled) { transform: scale(0.95); }
+.choice:disabled { cursor: default; }
+.choice.right { background: var(--good); border-color: var(--good); color: #fff; }
+.choice.wrong { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+.choices.pad { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); max-width: 560px; gap: 0.4rem; }
+.choices.pad .choice { font-size: 1.25rem; padding: 0.65rem 0; border-radius: 10px; }
+
+.result-score { font: 700 clamp(3rem, 12vw, 4.5rem)/1 var(--mono); }
+.result-score.good { color: var(--good); }
+.result-score.bad { color: var(--bad); }
+.result-msg { margin: 0; font-size: 1.05rem; }
+
+.test-sound { display: flex; align-items: flex-end; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: calc(100% - 2rem);
+  padding: 0.75rem 1.1rem;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+.toast[hidden] { display: none; }
+
+.tabs .short { display: none; }
+
 footer {
   text-align: center;
   font-size: 0.8rem;
@@ -382,7 +529,9 @@ footer {
 @media (max-width: 640px) {
   .topbar { flex-wrap: wrap; gap: 0.6rem; padding: 0.6rem 0.9rem; }
   .tabs { order: 3; width: 100%; margin-left: 0; justify-content: space-between; }
-  .tabs button { flex: 1; padding: 0.35rem 0.4rem; }
+  .tabs button { flex: 1; padding: 0.35rem 0.15rem; font-size: 0.8rem; white-space: nowrap; }
+  .tabs .long { display: none; }
+  .tabs .short { display: inline; }
   .icon-btn { margin-left: auto; }
   .icon-btn span { display: none; }
   .scoreboard { grid-template-columns: repeat(2, 1fr); }
