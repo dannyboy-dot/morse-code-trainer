@@ -34,6 +34,11 @@
 
 html, body { margin: 0; }
 
+/* No double-tap-to-zoom on phones when tapping buttons quickly (pinch zoom still works) */
+html, button, input, select, textarea, label { touch-action: manipulation; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button { -webkit-tap-highlight-color: transparent; }
+
 body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
@@ -185,7 +190,7 @@ main {
   transition: border-color 120ms, transform 120ms;
 }
 .card:hover { border-color: var(--accent); }
-.card:active { transform: scale(0.97); }
+.card:active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-raised)); }
 .card.playing { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-raised)); }
 .card .ch { font-size: 1.5rem; font-weight: 600; }
 .card .mastery {
@@ -219,6 +224,7 @@ label.inline input[type="range"] { width: 160px; }
 label.check { cursor: pointer; }
 input[type="number"], select, input[type="text"], textarea {
   font: inherit;
+  font-size: 16px; /* 16px or more stops iPhones zooming in when a field is tapped */
   color: var(--text);
   background: var(--bg-raised);
   border: 1px solid var(--line);
@@ -484,7 +490,7 @@ textarea { width: 100%; resize: vertical; font-family: var(--mono); font-size: 1
   transition: transform 80ms, background 120ms, border-color 120ms;
 }
 .choice:hover:not(:disabled) { border-color: var(--accent); }
-.choice:active:not(:disabled) { transform: scale(0.95); }
+.choice:active:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg-sunk)); }
 .choice:disabled { cursor: default; }
 .choice.right { background: var(--good); border-color: var(--good); color: #fff; }
 .choice.wrong { background: var(--bad); border-color: var(--bad); color: #fff; }
