@@ -578,3 +578,13 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Trainer: each dit and dah lights up as it plays */
+.code .dit, .code .dah { transition: background-color 60ms, box-shadow 60ms; }
+.code .lit { background: var(--text); box-shadow: 0 0 10px var(--accent); }
+.trainer-mode .target { font-size: clamp(3rem, 16vw, 5rem); }
+.trainer-mode .target.long { font-size: clamp(2rem, 10vw, 3.2rem); }
+.trainer-mode .target-code { min-height: 24px; }
+.trainer-mode .target-code .code { --u: 14px; }
+.trainer-score { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 640px) { .trainer-score { grid-template-columns: repeat(3, 1fr); } }

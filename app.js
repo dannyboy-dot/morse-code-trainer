@@ -46,7 +46,7 @@ const store = {
   },
 };
 
-const DEFAULTS = { wpm: 20, fwpm: 10, freq: 600, volume: 0.6, sendWpm: 12, sendInput: 'key', sendSet: 'words', showGuide: true, kochLevel: 2, listenMode: 'char' };
+const DEFAULTS = { wpm: 20, fwpm: 10, freq: 600, volume: 0.6, sendWpm: 12, sendInput: 'key', sendSet: 'words', showGuide: true, trainerSet: 'letters', trainerShuffle: false, sentenceSet: 'everyday', kochLevel: 2, listenMode: 'char' };
 const settings = { ...DEFAULTS, ...store.get('settings', {}) };
 const saveSettings = () => store.set('settings', settings);
 
@@ -162,7 +162,7 @@ const normalizeText = (text) => text.toUpperCase().replace(/\s+/g, ' ').trim();
  * Play text as Morse. Resolves true when it finishes, false if stopped early.
  * onChar(index) fires as each character of the normalised text starts.
  */
-function play(text, { onChar } = {}) {
+function play(text, { onChar, onSymbol } = {}) {
   stop();
   const c = audio();
   const { dit, charGap, wordGap } = timing();
@@ -180,6 +180,7 @@ function play(text, { onChar } = {}) {
   let t = start;
   const starts = [];
   const intervals = [];
+  const symbols = []; // { time, end, ci, si } for onSymbol
 
   chars.forEach((ch, i) => {
     if (ch === ' ') { t += wordGap - charGap; return; }
@@ -193,6 +194,7 @@ function play(text, { onChar } = {}) {
       gain.gain.setValueAtTime(1, t + len - ramp);
       gain.gain.linearRampToValueAtTime(0, t + len);
       intervals.push([t, t + len]);
+      symbols.push({ time: t, end: t + len, ci: i, si: j });
       t += len;
       if (j < code.length - 1) t += dit;
     });
@@ -202,9 +204,14 @@ function play(text, { onChar } = {}) {
   return new Promise((resolve) => {
     const pb = { osc, gain, intervals, timers: [], resolve, done: false };
     playback = pb;
+    const at = (time) => Math.max(0, (time - c.currentTime) * 1000);
     if (onChar) {
-      for (const s of starts) {
-        pb.timers.push(setTimeout(() => onChar(s.index), Math.max(0, (s.time - c.currentTime) * 1000)));
+      for (const s of starts) pb.timers.push(setTimeout(() => onChar(s.index), at(s.time)));
+    }
+    if (onSymbol) { // (character index, symbol index, sounding?)
+      for (const s of symbols) {
+        pb.timers.push(setTimeout(() => onSymbol(s.ci, s.si, true), at(s.time)));
+        pb.timers.push(setTimeout(() => onSymbol(s.ci, s.si, false), at(s.end)));
       }
     }
     osc.onended = () => finish(pb, true);
@@ -318,6 +325,10 @@ function showTab(name) {
   for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== 'tab-' + name;
   if (name === 'learn') renderChart();
   if (name === 'send') senders.send.newTarget();
+  if (name === 'trainer') {
+    if (senders.trainer.target) senders.trainer.demo();
+    else senders.trainer.newTarget();
+  }
   if (name === 'sentence' && !senders.sentence.target) senders.sentence.newTarget();
   if (name === 'sentence') renderWpmBoard();
   if (name === 'translate') translate();
@@ -791,6 +802,14 @@ class Sender {
       this.el.newBtn.textContent = 'New sentence';
       this.el.clock.hidden = false;
     }
+    if (opts.trainer) {
+      this.el.newBtn.textContent = 'Skip';
+      this.el.hint.textContent = 'Show me again';
+      this.el.restart.hidden = true;
+    }
+    this.guideOn = false; // trainer: guide visible during the demonstration only
+    this.demoing = false;
+    this.demoToken = 0;
     this.down = false;
     this.downAt = 0;
     this.buffer = '';
@@ -830,8 +849,13 @@ class Sender {
     this.el.back.addEventListener('click', () => this.undo());
     this.el.space.addEventListener('click', () => { clearTimeout(this.timers.letter); this.commit(); this.endWord(); });
     this.el.restart.addEventListener('click', () => this.restart());
-    this.el.newBtn.addEventListener('click', () => this.newTarget());
-    this.el.hint.addEventListener('click', (e) => { e.currentTarget.blur(); if (this.target) play(this.target); });
+    this.el.newBtn.addEventListener('click', () => { if (!this.done) this.opts.onSkip?.(); this.newTarget(); });
+    this.el.hint.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      if (!this.target) return;
+      if (this.opts.trainer) this.demo();
+      else play(this.target);
+    });
   }
 
   status(text, tone = '') {
@@ -846,6 +870,7 @@ class Sender {
 
   setTarget(t) {
     this.target = t;
+    if (this.opts.trainer) this.el.target.classList.toggle('long', t.length > 2);
     this.letters = t.replace(/ /g, '');
     this.wordOf = [];
     this.wordStart = [];
@@ -877,8 +902,39 @@ class Sender {
     this.attempt = 1;
     this.resetRun();
     if (!this.target) this.status('');
+    else if (this.opts.trainer) this.demo();
     else if (this.opts.sentence) this.status('The clock starts on your first dit or dah.');
     else this.status('One attempt: any mistake and you start the word again.');
+  }
+
+  // Trainer: show the guide, play it while lighting up each dit and dah, then hide the guide
+  async demo() {
+    const token = ++this.demoToken;
+    audio(); // unlock sound while we're still inside the tap
+    this.stopTimers();
+    this.keyUp();
+    this.failed = true; // no keying while it's demonstrating
+    this.demoing = true;
+    this.guideOn = true;
+    this.text = '';
+    this.buffer = '';
+    this.render();
+    const where = this.opts.progress ? this.opts.progress() : '';
+    this.status(`Watch and listen…${where ? ' ' + where : ''}`);
+    await sleep(500);
+    if (token !== this.demoToken) return;
+    const codes = [...this.el.code.querySelectorAll('.code')];
+    await play(this.target, {
+      onSymbol: (ci, si, on) => codes[ci]?.children[si]?.classList.toggle('lit', on),
+    });
+    if (token !== this.demoToken) return;
+    await sleep(700);
+    if (token !== this.demoToken) return;
+    this.guideOn = false;
+    this.demoing = false;
+    this.failed = false;
+    this.render();
+    this.status('Your turn: send it from memory.');
   }
 
   restart() {
@@ -903,7 +959,8 @@ class Sender {
     this.panel.querySelectorAll('.help-buttons').forEach((p) => { p.hidden = !buttons; });
     if (this.target) {
       this.resetRun();
-      this.status(this.opts.sentence ? 'The clock starts on your first dit or dah.' : 'One attempt: any mistake and you start the word again.');
+      if (this.opts.trainer) { if (activeTab === 'trainer') this.demo(); }
+      else this.status(this.opts.sentence ? 'The clock starts on your first dit or dah.' : 'One attempt: any mistake and you start the word again.');
     }
   }
 
@@ -949,7 +1006,11 @@ class Sender {
     void decoded.offsetWidth; // restart the animation
     decoded.classList.add('shake');
 
-    if (this.opts.sentence) {
+    if (this.opts.trainer) {
+      this.opts.onMistake?.();
+      this.status(`Not quite. Watch ${this.target} again.`, 'bad');
+      this.timers.fail = setTimeout(() => this.demo(), 1300);
+    } else if (this.opts.sentence) {
       // Only the word with the mistake has to be sent again; the clock keeps running
       const w = this.wordOf[Math.min(bad, this.letters.length - 1)];
       const restartAt = this.wordStart[w];
@@ -987,7 +1048,11 @@ class Sender {
     clearInterval(this.timers.clock);
     this.failed = true; // hold input until the next target
     this.done = true;
-    if (this.opts.sentence) {
+    if (this.opts.trainer) {
+      this.status(randomItem(['Correct!', 'Nice!', 'Well done!', 'Spot on!']), 'good');
+      this.opts.onDone?.();
+      this.timers.success = setTimeout(() => this.newTarget(), 1200);
+    } else if (this.opts.sentence) {
       const secs = Math.max(0.5, (this.lastSymbolAt - this.startedAt) / 1000);
       const wpm = morseUnits(this.target) / 50 / (secs / 60);
       this.el.clock.textContent = fmtClock(secs * 1000);
@@ -1095,7 +1160,8 @@ class Sender {
         tEl.append(wEl);
       });
 
-      if (!settings.showGuide) {
+      const showGuide = this.opts.trainer ? this.guideOn : settings.showGuide;
+      if (!showGuide) {
         // No guide: you have to know the patterns yourself
       } else if (this.opts.sentence) {
         const next = this.letters[matched];
@@ -1103,7 +1169,7 @@ class Sender {
       } else {
         [...this.letters].forEach((ch, i) => {
           const c = codeEl(MORSE[ch]);
-          c.style.opacity = i === matched ? '1' : '0.3';
+          c.style.opacity = this.demoing || i === matched ? '1' : '0.3';
           cEl.append(c);
         });
       }
@@ -1195,10 +1261,20 @@ function pickSendTarget(prev) {
 // ----- Sentences tab -----
 // Half real sentences (shuffled, no repeats until all are used), half built from sensible templates
 let sentenceQueue = [];
+let militaryQueue = [];
 function pickSentence(prev) {
   let next;
   do {
-    if (Math.random() < 0.5) {
+    const set = settings.sentenceSet;
+    const military = set === 'military' || (set === 'both' && Math.random() < 0.5);
+    if (military) {
+      if (Math.random() < 0.5) {
+        next = militarySentence();
+      } else {
+        if (!militaryQueue.length) militaryQueue = shuffleList(MILITARY_SENTENCES);
+        next = militaryQueue.pop();
+      }
+    } else if (Math.random() < 0.5) {
       next = coherentSentence();
     } else {
       if (!sentenceQueue.length) sentenceQueue = shuffleList(SENTENCES);
@@ -1207,6 +1283,109 @@ function pickSentence(prev) {
   } while (next === prev);
   return next;
 }
+
+// Military-style radio messages: prowords (ROGER, WILCO, OVER, OUT), phonetic call signs,
+// 24-hour times and grid references
+const MILITARY_SENTENCES = [
+  'ROGER THAT', 'WILCO OUT', 'SAY AGAIN OVER', 'RADIO CHECK OVER', 'LOUD AND CLEAR OVER',
+  'ALL STATIONS STAND BY', 'MESSAGE RECEIVED OVER', 'HOLD YOUR POSITION', 'ALL UNITS RETURN TO BASE',
+  'MISSION COMPLETE RETURNING TO BASE', 'REQUEST PERMISSION TO PROCEED', 'PERMISSION GRANTED OUT',
+  'SEND SITREP AT 0600', 'NO CHANGE TO REPORT OVER', 'CONVOY DEPARTS AT 0530', 'SUPPLY DROP AT 1400',
+  'MEDIC NEEDED AT CHECKPOINT 2', 'REQUEST MEDEVAC AT GRID 4527', 'ENEMY SIGHTED NORTH OF THE RIVER',
+  'BRIDGE IS SECURE', 'AREA IS CLEAR', 'RADIO SILENCE UNTIL 2200', 'REPORT TO COMMAND AT 0800',
+  'WEATHER CLEAR VISIBILITY GOOD', 'FUEL LOW REQUEST RESUPPLY', 'PATROL RETURNING NO CONTACT',
+  'MOVE OUT AT FIRST LIGHT', 'RALLY POINT IS THE OLD BRIDGE', 'SOS SOS SOS', 'ALPHA TEAM IN POSITION',
+  'BRAVO TEAM MOVING NOW', 'CHARLIE COMPANY HOLD AT CHECKPOINT 3', 'DELTA TEAM STANDING BY',
+  'EYES ON TARGET', 'OBJECTIVE TAKEN', 'LANDING ZONE IS HOT', 'LANDING ZONE IS CLEAR',
+  'AIRCRAFT INBOUND ETA 10 MINUTES', 'CODE WORD IS FOXTROT', 'AUTHENTICATE TANGO WHISKEY',
+];
+
+const PHONETIC = ['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA', 'ECHO', 'FOXTROT', 'GOLF', 'HOTEL', 'INDIA',
+  'JULIET', 'KILO', 'LIMA', 'MIKE', 'NOVEMBER', 'OSCAR', 'PAPA', 'QUEBEC', 'ROMEO', 'SIERRA', 'TANGO',
+  'UNIFORM', 'VICTOR', 'WHISKEY', 'XRAY', 'YANKEE', 'ZULU'];
+
+// Military messages built from templates (always coherent, rarely repeated)
+function militarySentence() {
+  const n = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+  const pad = (v, len) => String(v).padStart(len, '0');
+  const time = () => pad(n(0, 23), 2) + randomItem(['00', '15', '30', '45']);
+  const grid = () => pad(n(0, 9999), 4);
+  const unit = () => randomItem([`${randomItem(PHONETIC)} TEAM`, `${randomItem(PHONETIC)} ${n(1, 6)}`,
+    `${randomItem(['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA'])} COMPANY`]);
+  const dir = () => randomItem(['NORTH', 'SOUTH', 'EAST', 'WEST']);
+  const templates = [
+    () => `${unit()} MOVE TO GRID ${grid()}`,
+    () => `${unit()} IN POSITION AT GRID ${grid()}`,
+    () => `${unit()} THIS IS ${unit()} OVER`,
+    () => `${unit()} HOLD POSITION UNTIL ${time()}`,
+    () => `RENDEZVOUS AT GRID ${grid()} AT ${time()}`,
+    () => `CONVOY DEPARTS AT ${time()}`,
+    () => `ETA ${n(2, 45)} MINUTES OVER`,
+    () => `${n(2, 12)} VEHICLES MOVING ${dir()}`,
+    () => `ENEMY SIGHTED ${n(1, 9)} KM ${dir()} OF ${randomItem(['THE RIVER', 'THE BRIDGE', 'THE VILLAGE', 'THE RIDGE'])}`,
+    () => `REQUEST RESUPPLY AT GRID ${grid()}`,
+    () => `SITREP ${unit()} ALL QUIET`,
+    () => `${unit()} RETURN TO BASE BY ${time()}`,
+    () => `CHECKPOINT ${n(1, 9)} IS CLEAR OVER`,
+    () => `ROGER ${unit()} WILCO OUT`,
+  ];
+  return randomItem(templates)();
+}
+
+const sentenceSetSel = $('#sentenceSet');
+sentenceSetSel.value = settings.sentenceSet;
+sentenceSetSel.addEventListener('change', () => {
+  settings.sentenceSet = sentenceSetSel.value;
+  saveSettings();
+  senders.sentence.newTarget();
+});
+
+// ----- Trainer tab: show it, play it, hide the guide, then you send it -----
+// Everyday 2-4 letter words (no radio abbreviations like QTH or UR)
+const RADIO_ABBR = new Set('CQ DE QTH QSL QRZ QRM QSB RST TNX FB OM YL ANT RIG WX HR UR ES SOS PSE AGN'.split(' '));
+const TRAINER_WORDS = WORDS.filter((w) => /^[A-Z]{2,4}$/.test(w) && !RADIO_ABBR.has(w));
+const trainerSetSel = $('#trainerSet');
+const trainerShuffle = $('#trainerShuffle');
+trainerSetSel.value = settings.trainerSet;
+trainerShuffle.checked = settings.trainerShuffle;
+
+const trainer = { list: [], pos: 0, first: 0, repeat: 0, missed: false };
+function trainerItems() {
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const numbers = [...'0123456789'];
+  switch (settings.trainerSet) {
+    case 'numbers': return numbers;
+    case 'both': return letters.concat(numbers);
+    case 'words': return shuffleList(TRAINER_WORDS).slice(0, 20);
+    default: return letters;
+  }
+}
+function startTrainerRound() {
+  const items = trainerItems();
+  trainer.list = settings.trainerShuffle || settings.trainerSet === 'words' ? shuffleList(items) : items;
+  trainer.pos = 0;
+  trainer.first = 0;
+  trainer.repeat = 0;
+}
+function pickTrainerTarget() {
+  if (trainer.pos >= trainer.list.length) startTrainerRound();
+  trainer.missed = false;
+  const next = trainer.list[trainer.pos];
+  renderTrainerScore();
+  return next;
+}
+function renderTrainerScore() {
+  $('#trainerRound').textContent = `${Math.min(trainer.pos + 1, trainer.list.length)}/${trainer.list.length}`;
+  $('#trainerFirst').textContent = trainer.first;
+  $('#trainerRepeat').textContent = trainer.repeat;
+}
+function restartTrainer() {
+  startTrainerRound();
+  senders.trainer.newTarget();
+}
+trainerSetSel.addEventListener('change', () => { settings.trainerSet = trainerSetSel.value; saveSettings(); restartTrainer(); });
+trainerShuffle.addEventListener('change', () => { settings.trainerShuffle = trainerShuffle.checked; saveSettings(); restartTrainer(); });
+startTrainerRound();
 
 // Sentences built from templates, so they always make sense but rarely repeat
 function coherentSentence() {
@@ -1325,6 +1504,14 @@ $('#wpmReset').addEventListener('click', () => {
 });
 
 const senders = {
+  trainer: new Sender($('#tab-trainer'), {
+    trainer: true,
+    pickTarget: pickTrainerTarget,
+    progress: () => `(${trainer.pos + 1} of ${trainer.list.length})`,
+    onMistake: () => { if (!trainer.missed) { trainer.missed = true; trainer.repeat++; renderTrainerScore(); } },
+    onDone: () => { if (!trainer.missed) trainer.first++; trainer.pos++; renderTrainerScore(); },
+    onSkip: () => { trainer.pos++; },
+  }),
   send: new Sender($('#tab-send'), { pickTarget: pickSendTarget, freeToggle: sendFree }),
   sentence: new Sender($('#tab-sentence'), {
     sentence: true,

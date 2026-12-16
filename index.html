@@ -6,7 +6,7 @@
   <title>Morse Code Trainer</title>
   <meta name="description" content="Learn Morse code by ear: Koch-method listening drills, a straight-key sending practice, a reference chart and a translator." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314161b'/%3E%3Crect x='10' y='26' width='12' height='12' rx='6' fill='%23f2a541'/%3E%3Crect x='28' y='26' width='26' height='12' rx='6' fill='%23f2a541'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 <body>
   <header class="topbar">
@@ -16,6 +16,7 @@
     </button>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="learn" aria-selected="true">Learn</button>
+      <button role="tab" data-tab="trainer">Trainer</button>
       <button role="tab" data-tab="send">Send</button>
       <button role="tab" data-tab="sentence">Sentences</button>
       <button role="tab" data-tab="listen">Listen</button>
@@ -61,6 +62,44 @@
       <div class="chart" id="chartPunct"></div>
     </section>
 
+    <!-- TRAINER -->
+    <section id="tab-trainer" class="panel" role="tabpanel" hidden>
+      <div class="panel-head">
+        <h2>Letter trainer</h2>
+        <p>Get familiar with each character. Watch and listen as it's shown and played, then the guide disappears and you send it from memory. Get it wrong and it's shown again.</p>
+        <p class="help-key">Hold <kbd>Space</kbd> or the button for each dit and dah.</p>
+        <p class="help-buttons" hidden>Tap <strong>dit</strong> and <strong>dah</strong> (or <kbd>←</kbd> <kbd>→</kbd>). The letter is accepted as soon as it matches.</p>
+      </div>
+
+      <div class="seg" role="group" aria-label="How to send">
+        <button type="button" data-input="key" aria-pressed="true">Hold key</button>
+        <button type="button" data-input="buttons" aria-pressed="false">Dit &amp; dah buttons</button>
+      </div>
+
+      <div class="controls">
+        <label class="inline">Practice
+          <select id="trainerSet">
+            <option value="letters">Letters A–Z</option>
+            <option value="numbers">Numbers 0–9</option>
+            <option value="both">Letters &amp; numbers</option>
+            <option value="words">Short words</option>
+          </select>
+        </label>
+        <label class="inline check"><input id="trainerShuffle" type="checkbox" /> Random order</label>
+        <label class="inline">Sending speed <output class="send-wpm-out"></output>
+          <input class="send-wpm" type="range" min="5" max="30" step="1" />
+        </label>
+      </div>
+
+      <div class="stage send-stage trainer-mode"></div>
+
+      <div class="scoreboard trainer-score">
+        <div><span id="trainerRound">–</span><small>this round</small></div>
+        <div><span id="trainerFirst">0</span><small>right first time</small></div>
+        <div><span id="trainerRepeat">0</span><small>needed a repeat</small></div>
+      </div>
+    </section>
+
     <!-- SEND -->
     <section id="tab-send" class="panel" role="tabpanel" hidden>
       <div class="panel-head">
@@ -96,7 +135,7 @@
     <section id="tab-sentence" class="panel" role="tabpanel" hidden>
       <div class="panel-head">
         <h2>Send a sentence</h2>
-        <p>Key the whole sentence, numbers included. Sentences come in a random order, and many are made up fresh each time. The clock starts on your first dit or dah and stops on your last, and your speed is scored in words per minute (PARIS standard). A mistake means sending that word again, and the clock keeps running.</p>
+        <p>Key the whole sentence, numbers included. Pick everyday or military messages (radio prowords, grid references, 24-hour times). They come in a random order, and many are made up fresh each time. The clock starts on your first dit or dah and stops on your last, and your speed is scored in words per minute (PARIS standard). A mistake means sending that word again, and the clock keeps running.</p>
         <p class="help-key">Hold <kbd>Space</kbd> or the button. Pause between letters. You don't need to key the spaces between words.</p>
         <p class="help-buttons" hidden>Tap <strong>dit</strong> and <strong>dah</strong> (or <kbd>←</kbd> <kbd>→</kbd>). Each letter is accepted as soon as it matches. You don't need to key the spaces between words.</p>
       </div>
@@ -107,6 +146,13 @@
       </div>
 
       <div class="controls">
+        <label class="inline">Sentences
+          <select id="sentenceSet">
+            <option value="everyday">Everyday</option>
+            <option value="military">Military</option>
+            <option value="both">Both</option>
+          </select>
+        </label>
         <label class="inline">Sending speed <output class="send-wpm-out"></output>
           <input class="send-wpm" type="range" min="5" max="30" step="1" />
         </label>
@@ -202,6 +248,6 @@
     Sound is blocked by the browser. Tap anywhere to turn it on.
   </div>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
