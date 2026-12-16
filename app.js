@@ -646,15 +646,21 @@ const SENTENCES = [
   'WHERE ARE YOU NOW', 'PRACTICE MAKES PERFECT', 'SLOW AND STEADY WINS THE RACE',
   'ALL GOOD THINGS TAKE TIME', 'KEEP CALM AND KEY ON', 'THE SHIP SAILED AT DAWN',
   'LISTEN TO THE RHYTHM NOT THE DOTS', 'THE WIND IS FROM THE WEST',
-  'THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG', 'HOW VEXINGLY QUICK DAFT ZEBRAS JUMP',
-  'CQ CQ DE TEST', 'QTH IS NEAR THE LAKE', 'PSE QSL VIA BURO',
+  'THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG', 
+  
   'MEET ME AT 7', 'I HAVE 2 DOGS AND 1 CAT', 'THE TRAIN LEAVES AT 9',
   'MY ROOM IS NUMBER 42', 'CALL ME AFTER 5', 'WE NEED 3 MORE CHAIRS',
   'THE STORE OPENS AT 8', 'IT IS 72 DEGREES OUTSIDE', 'THE BUS COMES EVERY 15 MINUTES',
-  'THERE ARE 12 MONTHS IN A YEAR', 'A WEEK HAS 7 DAYS', 'UR RST IS 599',
-  'TNX FOR THE CALL 73', 'BRING 4 APPLES AND 6 PEARS', 'ROOM 101 IS ON THE LEFT',
+  'THERE ARE 12 MONTHS IN A YEAR', 'A WEEK HAS 7 DAYS', 
+  'BRING 4 APPLES AND 6 PEARS', 'ROOM 101 IS ON THE LEFT',
   'THE GAME STARTS AT 3', 'I WILL BE THERE IN 10 MINUTES', 'SEND 2 COPIES BY FRIDAY',
   'WE WALKED 5 MILES TODAY', 'WATER BOILS AT 100 DEGREES', 'THE ANSWER IS 42',
+  'THE BIRDS SING IN THE MORNING', 'MY BAG IS ON THE TABLE', 'THE MOON IS BRIGHT TONIGHT',
+  'IT LOOKS LIKE RAIN', 'HAVE A NICE DAY', 'THE COFFEE IS STILL HOT', 'I LOST MY KEYS AGAIN',
+  'THE DOOR IS OPEN', 'SHE READS A BOOK EVERY WEEK', 'THE RIVER RUNS TO THE SEA',
+  'OUR TEAM WON THE GAME', 'THE KIDS PLAY IN THE GARDEN', 'A STORM IS COMING',
+  'THE LIGHTS ARE ON', 'I WILL CALL YOU LATER', 'THE PLANE LANDS AT 4',
+  'WE HAVE 2 HOURS LEFT', 'THE BOOK HAS 300 PAGES', 'SHE RAN 10 MILES', 'I NEED 6 EGGS',
 ];
 
 const randomItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -1164,13 +1170,13 @@ function pickSendTarget(prev) {
 }
 
 // ----- Sentences tab -----
-// Half real sentences (shuffled, no repeats until all are used), half made up from random words and numbers
+// Half real sentences (shuffled, no repeats until all are used), half built from sensible templates
 let sentenceQueue = [];
 function pickSentence(prev) {
   let next;
   do {
     if (Math.random() < 0.5) {
-      next = randomWordSentence();
+      next = coherentSentence();
     } else {
       if (!sentenceQueue.length) sentenceQueue = shuffleList(SENTENCES);
       next = sentenceQueue.pop();
@@ -1179,16 +1185,62 @@ function pickSentence(prev) {
   return next;
 }
 
-// 3 to 6 random words, with the odd number mixed in
-const SENTENCE_WORDS = WORDS.filter((w) => w.length >= 2 && w.length <= 6);
-function randomWordSentence() {
-  const count = 3 + Math.floor(Math.random() * 4);
-  const words = [];
-  while (words.length < count) {
-    const w = Math.random() < 0.25 ? String(Math.floor(Math.random() * 1000)) : randomItem(SENTENCE_WORDS);
-    if (!words.includes(w)) words.push(w);
-  }
-  return words.join(' ');
+// Sentences built from templates, so they always make sense but rarely repeat
+function coherentSentence() {
+  const n = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+  const maybe = (text, chance = 0.4) => (Math.random() < chance ? ' ' + text : '');
+  const templates = [
+    () => {
+      const [noun, adjectives] = randomItem([
+        ['SKY', ['BLUE', 'CLEAR', 'DARK', 'GREY']], ['SEA', ['CALM', 'ROUGH', 'COLD']],
+        ['ROAD', ['WET', 'LONG', 'QUIET', 'BUSY']], ['TEA', ['HOT', 'SWEET', 'TOO STRONG']],
+        ['ROOM', ['WARM', 'QUIET', 'CLEAN', 'DARK']], ['DOG', ['HAPPY', 'TIRED', 'HUNGRY']],
+        ['SIGNAL', ['STRONG', 'WEAK', 'CLEAR']], ['TRAIN', ['LATE', 'FULL', 'ON TIME']],
+        ['NIGHT', ['DARK', 'COLD', 'QUIET']], ['RADIO', ['ON', 'TOO LOUD', 'VERY OLD']],
+      ]);
+      return `THE ${noun} IS ${randomItem(adjectives)}`;
+    },
+    () => {
+      const [things, places] = randomItem([
+        ['BIRDS', ['IN THE TREE', 'ON THE ROOF', 'BY THE LAKE']], ['BOATS', ['ON THE LAKE', 'IN THE HARBOR']],
+        ['DOGS', ['IN THE PARK', 'ON THE BEACH']], ['CARS', ['ON THE ROAD', 'IN THE STREET']],
+        ['STARS', ['IN THE SKY']], ['FISH', ['IN THE POND', 'IN THE RIVER']], ['DEER', ['IN THE FIELD', 'BY THE ROAD']],
+      ]);
+      return `${randomItem(['I', 'WE', 'THEY'])} SAW ${n(2, 12)} ${things} ${randomItem(places)}`;
+    },
+    () => {
+      const [who, does] = randomItem([
+        ['THE TRAIN', 'LEAVES'], ['THE BUS', 'COMES'], ['THE SHOP', 'OPENS'], ['THE SHOP', 'CLOSES'],
+        ['THE MEETING', 'STARTS'], ['THE GAME', 'STARTS'], ['THE CLASS', 'ENDS'], ['MY FRIEND', 'ARRIVES'],
+        ['DINNER', 'IS READY'], ['THE MOVIE', 'STARTS'],
+      ]);
+      return `${who} ${does} AT ${n(1, 12)}${maybe(randomItem(['TODAY', 'TOMORROW']))}`;
+    },
+    () => {
+      const [verb, thing] = randomItem([
+        ['OPEN', 'DOOR'], ['CLOSE', 'WINDOW'], ['FEED', 'CAT'], ['WATER', 'PLANTS'], ['WASH', 'CAR'],
+        ['TURN OFF', 'LIGHT'], ['CHECK', 'RADIO'], ['CALL', 'DOCTOR'], ['LOCK', 'DOOR'],
+        ['CLEAN', 'ROOM'], ['BRING', 'MAP'], ['FIX', 'ANTENNA'],
+      ]);
+      return `PLEASE ${verb} THE ${thing}${maybe(randomItem(['NOW', 'TONIGHT', `BEFORE ${n(2, 11)}`]))}`;
+    },
+    () => {
+      if (Math.random() < 0.3) return `THE FARMER HAS ${n(2, 40)} ${randomItem(['COWS', 'SHEEP', 'HORSES', 'GOATS'])}`;
+      const owner = randomItem(['MY SISTER', 'MY BROTHER', 'MY NEIGHBOR', 'OUR TEACHER', 'MY FRIEND']);
+      return `${owner} HAS ${n(2, 9)} ${randomItem(['CATS', 'DOGS', 'BIKES', 'PLANTS', 'RADIOS'])}`;
+    },
+    () => {
+      const did = randomItem([
+        `WALKED ${n(2, 15)} MILES`, 'FOUND A KEY', `CAUGHT ${n(2, 9)} FISH`, 'BAKED A CAKE',
+        'HEARD A STRANGE SIGNAL', 'SAW A SHOOTING STAR', 'BUILT A RADIO', `READ ${n(2, 6)} BOOKS`,
+      ]);
+      const when = randomItem(['YESTERDAY', 'LAST NIGHT', 'THIS MORNING', 'ON SUNDAY', 'LAST WEEK']);
+      return `${randomItem(['I', 'WE', 'THEY'])} ${did} ${when}`;
+    },
+    () => `IT IS ${n(2, 35)} DEGREES ${randomItem(['OUTSIDE', 'IN HERE', 'BY THE SEA', 'TODAY'])}`,
+    () => `${randomItem(['MEET ME', 'CALL ME', 'WAIT FOR ME'])} ${randomItem(['AT', 'AFTER', 'BEFORE'])} ${n(1, 12)}${maybe('PLEASE', 0.3)}`,
+  ];
+  return randomItem(templates)();
 }
 function shuffleList(arr) {
   const a = [...arr];
