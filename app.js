@@ -79,9 +79,12 @@ let keyOsc = null;
 let keyGain = null;
 let keyIsDown = false;
 
-// Ask for a "playback" audio session so iPhones play sound even in silent mode (Safari 17+)
+// Ask for a "playback" audio session so iPhones play sound even in silent mode (Safari 17+).
+// Set it once only: changing the session while sound is running can interrupt it.
 function preferPlaybackSession() {
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* unsupported */ }
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+  } catch { /* unsupported */ }
 }
 preferPlaybackSession();
 
@@ -104,20 +107,40 @@ function unlockMediaElement() {
   el.play().catch(() => { mediaUnlocked = false; });
 }
 
+function createContext() {
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  master = ctx.createGain();
+  master.connect(ctx.destination);
+  keyOsc = null; // the key's sidetone belonged to the old context
+  keyGain = null;
+  ctx.onstatechange = () => { if (ctx.state === 'running') $('#soundToast').hidden = true; };
+}
+
 function audio() {
-  preferPlaybackSession();
+  if (!ctx) preferPlaybackSession();
   unlockMediaElement();
-  if (!ctx) {
-    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-    master = ctx.createGain();
-    master.connect(ctx.destination);
-    ctx.onstatechange = () => { if (ctx.state === 'running') $('#soundToast').hidden = true; };
+  if (!ctx || ctx.state === 'closed') {
+    createContext();
+  } else if (ctx.state !== 'running' && ctx.resumeTriedAt && performance.now() - ctx.resumeTriedAt > 300) {
+    // iPhones can leave audio stuck ("interrupted") after a call, Siri, locking the phone or
+    // switching apps, and resuming never works. If an earlier resume didn't take, start afresh.
+    stop();
+    try { ctx.close(); } catch { /* already closed */ }
+    createContext();
   }
-  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (ctx.state !== 'running') {
+    ctx.resumeTriedAt = ctx.resumeTriedAt || performance.now();
+    ctx.resume().catch(() => {});
+  }
   master.gain.value = settings.volume;
   checkSoundSoon();
   return ctx;
 }
+
+// Coming back to the page: try to wake the audio (the next tap rebuilds it if this fails)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+});
 
 // Browsers only allow sound after a tap/click/key press: unlock on the first one
 ['pointerdown', 'keydown', 'touchend'].forEach((type) =>
