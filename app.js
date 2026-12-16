@@ -1164,10 +1164,31 @@ function pickSendTarget(prev) {
 }
 
 // ----- Sentences tab -----
+// Half real sentences (shuffled, no repeats until all are used), half made up from random words and numbers
 let sentenceQueue = [];
 function pickSentence(prev) {
-  if (!sentenceQueue.length) sentenceQueue = shuffleList(SENTENCES.filter((s) => s !== prev));
-  return sentenceQueue.pop();
+  let next;
+  do {
+    if (Math.random() < 0.5) {
+      next = randomWordSentence();
+    } else {
+      if (!sentenceQueue.length) sentenceQueue = shuffleList(SENTENCES);
+      next = sentenceQueue.pop();
+    }
+  } while (next === prev);
+  return next;
+}
+
+// 3 to 6 random words, with the odd number mixed in
+const SENTENCE_WORDS = WORDS.filter((w) => w.length >= 2 && w.length <= 6);
+function randomWordSentence() {
+  const count = 3 + Math.floor(Math.random() * 4);
+  const words = [];
+  while (words.length < count) {
+    const w = Math.random() < 0.25 ? String(Math.floor(Math.random() * 1000)) : randomItem(SENTENCE_WORDS);
+    if (!words.includes(w)) words.push(w);
+  }
+  return words.join(' ');
 }
 function shuffleList(arr) {
   const a = [...arr];
