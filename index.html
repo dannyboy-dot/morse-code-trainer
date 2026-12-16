@@ -5,17 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Morse Code Trainer</title>
   <meta name="description" content="Learn Morse code by ear: Koch-method listening drills, a straight-key sending practice, a reference chart and a translator." />
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314161b'/%3E%3Crect x='10' y='26' width='12' height='12' rx='6' fill='%23f2a541'/%3E%3Crect x='28' y='26' width='26' height='12' rx='6' fill='%23f2a541'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <button type="button" class="brand" id="brand" title="Morse Trainer: tap to hear it">
       <span id="lamp" class="lamp" aria-hidden="true"></span>
-      <h1>Morse Trainer</h1>
-    </div>
+      <h1><span class="sr-only">Morse Trainer</span><span class="logo-code" id="logoCode" aria-hidden="true"></span></h1>
+    </button>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="learn" aria-selected="true">Learn</button>
       <button role="tab" data-tab="send">Send</button>
+      <button role="tab" data-tab="sentence">Sentences</button>
       <button role="tab" data-tab="listen">Listen</button>
       <button role="tab" data-tab="translate">Translate</button>
     </nav>
@@ -63,8 +65,8 @@
     <section id="tab-send" class="panel" role="tabpanel" hidden>
       <div class="panel-head">
         <h2>Send Morse</h2>
-        <p id="sendHelpKey">Hold <kbd>Space</kbd> (or press the button below) for each dit and dah. Pause for a letter break, pause longer for a space. One attempt per word: a single mistake means sending the whole word again.</p>
-        <p id="sendHelpButtons" hidden>Tap <strong>dit</strong> and <strong>dah</strong> to build each letter (or use <kbd>←</kbd> <kbd>→</kbd>). The letter is accepted once it matches, or tap <strong>Next letter</strong> (<kbd>Enter</kbd>). One attempt per word: a single mistake means sending the whole word again.</p>
+        <p class="help-key">Hold <kbd>Space</kbd> (or press the button below) for each dit and dah. Pause for a letter break, pause longer for a space. One attempt per word: a single mistake means sending the whole word again.</p>
+        <p class="help-buttons" hidden>Tap <strong>dit</strong> and <strong>dah</strong> to build each letter (or use <kbd>←</kbd> <kbd>→</kbd>). The letter is accepted once it matches, or tap <strong>Next letter</strong> (<kbd>Enter</kbd>). One attempt per word: a single mistake means sending the whole word again.</p>
       </div>
 
       <div class="seg" role="group" aria-label="How to send">
@@ -73,36 +75,57 @@
       </div>
 
       <div class="controls">
-        <label class="inline">Sending speed <output id="sendWpmOut"></output>
-          <input id="sendWpm" type="range" min="5" max="30" step="1" />
+        <label class="inline">Practice
+          <select id="sendSet">
+            <option value="words">Words</option>
+            <option value="numbers">Numbers</option>
+            <option value="mixed">Words &amp; numbers</option>
+          </select>
+        </label>
+        <label class="inline">Sending speed <output class="send-wpm-out"></output>
+          <input class="send-wpm" type="range" min="5" max="30" step="1" />
         </label>
         <label class="inline check"><input id="sendFree" type="checkbox" /> Free keying (no target)</label>
       </div>
 
-      <div class="stage">
-        <div class="target" id="sendTarget" aria-live="polite"></div>
-        <div class="target-code" id="sendTargetCode"></div>
-        <div class="decoded" id="sendDecoded" aria-live="polite"></div>
-        <div class="buffer" id="sendBuffer">&nbsp;</div>
-        <div class="send-status" id="sendStatus" aria-live="polite"></div>
-        <button id="keyBtn" class="key" aria-label="Morse key: press and hold"></button>
-        <div id="ddPad" class="dd-pad" hidden>
-          <div class="dd-row">
-            <button type="button" id="ditBtn" class="dd-btn" aria-label="dit"><i class="sym-dit"></i><span>dit</span></button>
-            <button type="button" id="dahBtn" class="dd-btn" aria-label="dah"><i class="sym-dah"></i><span>dah</span></button>
-          </div>
-          <div class="dd-row small">
-            <button type="button" id="ddBack" class="btn">⌫ Undo</button>
-            <button type="button" id="ddNext" class="btn primary">Next letter</button>
-            <button type="button" id="ddSpace" class="btn" hidden>Space</button>
-          </div>
-        </div>
-        <div class="buttons">
-          <button id="sendClear" class="btn">Start over</button>
-          <button id="sendSkip" class="btn">New word</button>
-          <button id="sendHint" class="btn ghost">Play it for me</button>
-        </div>
+      <div class="stage send-stage"></div>
+    </section>
+
+    <!-- SENTENCES -->
+    <section id="tab-sentence" class="panel" role="tabpanel" hidden>
+      <div class="panel-head">
+        <h2>Send a sentence</h2>
+        <p>Key the whole sentence, numbers included. The clock starts on your first dit or dah and stops on your last, and your speed is scored in words per minute (PARIS standard). A mistake means sending that word again, and the clock keeps running.</p>
+        <p class="help-key">Hold <kbd>Space</kbd> or the button. Pause between letters. You don't need to key the spaces between words.</p>
+        <p class="help-buttons" hidden>Tap <strong>dit</strong> and <strong>dah</strong> (or <kbd>←</kbd> <kbd>→</kbd>). Each letter is accepted as soon as it matches. You don't need to key the spaces between words.</p>
       </div>
+
+      <div class="seg" role="group" aria-label="How to send">
+        <button type="button" data-input="key" aria-pressed="true">Hold key</button>
+        <button type="button" data-input="buttons" aria-pressed="false">Dit &amp; dah buttons</button>
+      </div>
+
+      <div class="controls">
+        <label class="inline">Sending speed <output class="send-wpm-out"></output>
+          <input class="send-wpm" type="range" min="5" max="30" step="1" />
+        </label>
+        <label class="inline check"><input id="sentenceHints" type="checkbox" /> Show the next letter's pattern</label>
+      </div>
+
+      <div class="stage send-stage sentence-mode"></div>
+
+      <div class="scoreboard">
+        <div><span id="wpmLast">–</span><small>last WPM</small></div>
+        <div><span id="wpmBest">–</span><small>best WPM</small></div>
+        <div><span id="wpmAvg">–</span><small>average, last 10</small></div>
+        <div><span id="wpmCount">0</span><small>sentences</small></div>
+      </div>
+      <div class="wpm-head">
+        <h3 class="group-title">Recent sentences</h3>
+        <button type="button" id="wpmReset" class="btn ghost small">Clear history</button>
+      </div>
+      <p id="wpmEmpty" class="hint-text">Finish a sentence to see your speed here.</p>
+      <ol class="wpm-history" id="wpmHistory"></ol>
     </section>
 
     <!-- LISTEN -->
@@ -178,6 +201,6 @@
     Sound is blocked by the browser. Tap anywhere to turn it on.
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

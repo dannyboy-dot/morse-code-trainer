@@ -9,7 +9,8 @@ A small, dependency-free web app for learning Morse code by ear. Open `index.htm
   - **Hold key**: a straight key. Hold <kbd>Space</kbd> or the on-screen button (works on touch screens). The decoder adapts to your rhythm.
   - **Dit & dah buttons**: tap a dit button and a dah button (or <kbd>←</kbd> <kbd>→</kbd>) to build each letter, with no timing needed. A letter is accepted as soon as it matches the target, or tap *Next letter* (<kbd>Enter</kbd>).
 
-  A target word shows the pattern for the next letter. You get one attempt per word: a single wrong letter means starting the word again from the first letter. Switch on free keying to send anything (with undo).
+  Practise words, numbers, or both. A target shows the pattern for the next letter. You get one attempt per word: a single wrong letter means starting the word again from the first letter. Switch on free keying to send anything (with undo).
+- **Sentences**: send a whole sentence (some include numbers) and get your speed in words per minute. The clock starts on your first dit or dah and stops on your last; WPM uses the PARIS standard (50 dit-units per word). A mistake means sending that word again, and the clock keeps running. Your last, best and average speeds and recent sentences are kept.
 - **Listen**: Koch-method copy practice. Start with two characters (K, M) at full speed and add one more whenever you reach 90% accuracy over your last 20 tries. Characters you get wrong come up more often. Three modes:
   - single characters (press the key or tap the on-screen button)
   - random groups of five

@@ -46,7 +46,7 @@ const store = {
   },
 };
 
-const DEFAULTS = { wpm: 20, fwpm: 10, freq: 600, volume: 0.6, sendWpm: 12, sendInput: 'key', kochLevel: 2, listenMode: 'char' };
+const DEFAULTS = { wpm: 20, fwpm: 10, freq: 600, volume: 0.6, sendWpm: 12, sendInput: 'key', sendSet: 'words', sentenceHints: true, kochLevel: 2, listenMode: 'char' };
 const settings = { ...DEFAULTS, ...store.get('settings', {}) };
 const saveSettings = () => store.set('settings', settings);
 
@@ -288,12 +288,15 @@ let activeTab = 'learn';
 function showTab(name) {
   if (!document.getElementById('tab-' + name)) name = 'learn';
   if (activeTab === 'listen' && name !== 'listen') listenStop();
+  Object.values(senders).forEach((s) => s.keyUp());
   stop();
   activeTab = name;
   for (const b of tabButtons) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== 'tab-' + name;
   if (name === 'learn') renderChart();
-  if (name === 'send') newSendTarget();
+  if (name === 'send') senders.send.newTarget();
+  if (name === 'sentence' && !senders.sentence.target) senders.sentence.newTarget();
+  if (name === 'sentence') renderWpmBoard();
   if (name === 'translate') translate();
   history.replaceState(null, '', '#' + name);
 }
@@ -632,258 +635,57 @@ replayBtn.addEventListener('click', () => { replay(); if (!groupForm.hidden) gro
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------- SEND ----------
-const S = {
-  down: false,
-  downAt: 0,
-  buffer: '',
-  text: '',
-  target: '',
-  unit: 0, // current estimate of the sender's dit length, ms
-  letterTimer: 0,
-  wordTimer: 0,
-  successTimer: 0,
-  failTimer: 0,
-  failed: false, // true while a missed attempt is being shown (input paused)
-  attempt: 1,
-  words: 0, // words completed this session
-  firstTry: 0, // ...of which on the first attempt
-};
-const sendWpm = $('#sendWpm');
-const sendWpmOut = $('#sendWpmOut');
-const sendFree = $('#sendFree');
-const keyBtn = $('#keyBtn');
+// ---------- SEND & SENTENCES ----------
+// One sending engine (straight key or dit/dah buttons) used by both tabs.
 
-sendWpm.value = settings.sendWpm;
-sendWpmOut.textContent = `${settings.sendWpm} WPM`;
+const SEND_WORDS = WORDS.filter((w) => w.length >= 2 && w.length <= 5);
+
+const SENTENCES = [
+  'HELLO WORLD', 'GOOD MORNING', 'SEE YOU SOON', 'THANK YOU VERY MUCH',
+  'THE CAT SAT ON THE MAT', 'I LIKE TO LEARN MORSE CODE', 'THE SUN IS OUT TODAY',
+  'WHERE ARE YOU NOW', 'PRACTICE MAKES PERFECT', 'SLOW AND STEADY WINS THE RACE',
+  'ALL GOOD THINGS TAKE TIME', 'KEEP CALM AND KEY ON', 'THE SHIP SAILED AT DAWN',
+  'LISTEN TO THE RHYTHM NOT THE DOTS', 'THE WIND IS FROM THE WEST',
+  'THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG', 'HOW VEXINGLY QUICK DAFT ZEBRAS JUMP',
+  'CQ CQ DE TEST', 'QTH IS NEAR THE LAKE', 'PSE QSL VIA BURO',
+  'MEET ME AT 7', 'I HAVE 2 DOGS AND 1 CAT', 'THE TRAIN LEAVES AT 9',
+  'MY ROOM IS NUMBER 42', 'CALL ME AFTER 5', 'WE NEED 3 MORE CHAIRS',
+  'THE STORE OPENS AT 8', 'IT IS 72 DEGREES OUTSIDE', 'THE BUS COMES EVERY 15 MINUTES',
+  'THERE ARE 12 MONTHS IN A YEAR', 'A WEEK HAS 7 DAYS', 'UR RST IS 599',
+  'TNX FOR THE CALL 73', 'BRING 4 APPLES AND 6 PEARS', 'ROOM 101 IS ON THE LEFT',
+  'THE GAME STARTS AT 3', 'I WILL BE THERE IN 10 MINUTES', 'SEND 2 COPIES BY FRIDAY',
+  'WE WALKED 5 MILES TODAY', 'WATER BOILS AT 100 DEGREES', 'THE ANSWER IS 42',
+];
+
+const randomItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+function randomNumber() {
+  const len = 2 + Math.floor(Math.random() * 3); // 2 to 4 digits
+  let s = '';
+  for (let i = 0; i < len; i++) s += Math.floor(Math.random() * 10);
+  return s;
+}
+
+// Length of a text in Morse units (dit = 1, dah = 3, gaps 1 / 3 / 7). PARIS = 50 units = 1 word.
+function morseUnits(text) {
+  const words = normalizeText(text).split(' ');
+  let units = 0;
+  words.forEach((word, wi) => {
+    [...word].forEach((ch, ci) => {
+      const code = MORSE[ch] || '';
+      for (const s of code) units += s === '.' ? 1 : 3;
+      units += Math.max(0, code.length - 1); // gaps inside the letter
+      if (ci < word.length - 1) units += 3; // gap between letters
+    });
+    if (wi < words.length - 1) units += 7; // gap between words
+  });
+  return units;
+}
+
 const baseUnit = () => 1200 / settings.sendWpm;
-S.unit = baseUnit();
-
-sendWpm.addEventListener('input', () => {
-  settings.sendWpm = Number(sendWpm.value);
-  sendWpmOut.textContent = `${settings.sendWpm} WPM`;
-  S.unit = baseUnit();
-  saveSettings();
-});
-sendFree.addEventListener('change', () => { sendClear(); newSendTarget(); });
-
-function newSendTarget() {
-  clearTimeout(S.successTimer);
-  S.attempt = 1;
-  if (sendFree.checked) {
-    S.target = '';
-  } else {
-    const pool = WORDS.filter((w) => w.length >= 2 && w.length <= 5);
-    let next;
-    do { next = pool[Math.floor(Math.random() * pool.length)]; } while (next === S.target);
-    S.target = next;
-  }
-  sendClear();
-  setSendStatus(S.target ? 'One attempt: any mistake and you start the word again.' : '');
-}
-
-function sendClear() {
-  clearTimeout(S.letterTimer);
-  clearTimeout(S.wordTimer);
-  clearTimeout(S.failTimer);
-  S.failed = false;
-  S.buffer = '';
-  S.text = '';
-  renderSend();
-}
-
-function setSendStatus(text, tone = '') {
-  const el = $('#sendStatus');
-  el.textContent = text;
-  el.className = 'send-status' + (tone ? ' ' + tone : '');
-}
-
-// One attempt per word: false as soon as what's been keyed can't become the target
-function onTrack() {
-  if (!S.target) return true;
-  const typed = S.text.replace(/ /g, '');
-  if (!S.target.startsWith(typed)) return false;
-  const expected = S.target[typed.length];
-  if (S.buffer && (!expected || !MORSE[expected].startsWith(S.buffer))) return false;
-  return true;
-}
-
-function failAttempt() {
-  S.failed = true;
-  clearTimeout(S.letterTimer);
-  clearTimeout(S.wordTimer);
-  if (S.buffer) { // show the wrong letter as it was keyed
-    S.text += REVERSE[S.buffer] || '*';
-    S.buffer = '';
-  }
-  renderSend();
-  const decoded = $('#sendDecoded');
-  decoded.classList.remove('shake');
-  void decoded.offsetWidth; // restart the animation
-  decoded.classList.add('shake');
-  setSendStatus(`Mistake! Start ${S.target} again from the first letter.`, 'bad');
-  S.failTimer = setTimeout(() => {
-    S.failed = false;
-    S.attempt++;
-    S.text = '';
-    S.buffer = '';
-    renderSend();
-    setSendStatus(`Attempt ${S.attempt}: send the whole word again.`);
-  }, 1600);
-}
-
-function renderSend() {
-  const targetEl = $('#sendTarget');
-  const codeWrap = $('#sendTargetCode');
-  const decoded = $('#sendDecoded');
-  targetEl.replaceChildren();
-  codeWrap.replaceChildren();
-
-  if (S.target) {
-    const typed = S.text.replace(/ /g, '');
-    let matched = 0;
-    while (matched < typed.length && typed[matched] === S.target[matched]) matched++;
-    [...S.target].forEach((ch, i) => {
-      const s = document.createElement('span');
-      s.textContent = ch;
-      if (i < matched) s.className = 'done';
-      else if (i === matched) s.className = 'next';
-      targetEl.append(s);
-      const c = codeEl(MORSE[ch]);
-      c.style.opacity = i === matched ? '1' : '0.3';
-      codeWrap.append(c);
-    });
-    // Show the typed text, marking anything that went wrong
-    decoded.replaceChildren();
-    [...typed].forEach((ch, i) => {
-      const s = document.createElement('span');
-      s.textContent = ch;
-      s.style.color = i < matched ? '' : 'var(--bad)';
-      decoded.append(s);
-    });
-    decoded.classList.toggle('success', typed === S.target);
-  } else {
-    targetEl.textContent = 'Free keying';
-    decoded.textContent = S.text;
-    decoded.classList.remove('success');
-  }
-  $('#sendBuffer').textContent = S.buffer.replace(/\./g, '·').replace(/-/g, '–') || ' ';
-  $('#ddBack').hidden = !!S.target; // no undo when sending a target word
-}
-
-function keyDown() {
-  if (S.down || S.failed) return;
-  stop();
-  S.down = true;
-  keyIsDown = true;
-  S.downAt = performance.now();
-  clearTimeout(S.letterTimer);
-  clearTimeout(S.wordTimer);
-  toneOn();
-  keyBtn.classList.add('down');
-}
-
-function keyUp() {
-  if (!S.down) return;
-  S.down = false;
-  keyIsDown = false;
-  toneOff();
-  keyBtn.classList.remove('down');
-
-  const d = performance.now() - S.downAt;
-  const isDit = d < 2 * S.unit;
-  // Adapt to the sender's actual rhythm, within reason
-  const est = isDit ? d : d / 3;
-  const base = baseUnit();
-  S.unit = Math.min(base * 2, Math.max(base * 0.5, S.unit * 0.7 + est * 0.3));
-
-  S.buffer += isDit ? '.' : '-';
-  renderSend();
-  if (!onTrack()) { failAttempt(); return; }
-  S.letterTimer = setTimeout(endLetter, 2.5 * S.unit);
-  S.wordTimer = setTimeout(endWord, 6 * S.unit);
-}
-
-function endLetter() {
-  if (!S.buffer || S.failed) return;
-  S.text += REVERSE[S.buffer] || '*';
-  S.buffer = '';
-  renderSend();
-  if (!onTrack()) { failAttempt(); return; }
-  if (S.target && S.text.replace(/ /g, '') === S.target) {
-    clearTimeout(S.wordTimer);
-    S.words++;
-    if (S.attempt === 1) S.firstTry++;
-    const how = S.attempt === 1 ? 'first try!' : `on attempt ${S.attempt}.`;
-    setSendStatus(`Correct, ${how} ${S.firstTry} of ${S.words} words right first time.`, 'good');
-    S.failed = true; // hold input until the next word appears
-    S.successTimer = setTimeout(newSendTarget, 1400);
-  }
-}
-
-function endWord() {
-  if (sendFree.checked && S.text && !S.text.endsWith(' ')) {
-    S.text += ' ';
-    renderSend();
-  }
-}
-
-keyBtn.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  keyBtn.setPointerCapture(e.pointerId);
-  keyDown();
-});
-keyBtn.addEventListener('pointerup', keyUp);
-keyBtn.addEventListener('pointercancel', keyUp);
-keyBtn.addEventListener('contextmenu', (e) => e.preventDefault());
-window.addEventListener('blur', keyUp);
-
-$('#sendClear').addEventListener('click', () => {
-  if (S.failed) return;
-  const hadInput = S.text || S.buffer;
-  sendClear();
-  if (S.target && hadInput) {
-    S.attempt++;
-    setSendStatus(`Attempt ${S.attempt}: send the whole word again.`);
-  }
-});
-$('#sendSkip').addEventListener('click', newSendTarget);
-$('#sendHint').addEventListener('click', (e) => {
-  e.currentTarget.blur();
-  if (S.target) play(S.target);
-});
-
-function sendUndo() {
-  if (S.target || S.failed) return; // one attempt: no undo on target words
-  clearTimeout(S.letterTimer);
-  clearTimeout(S.wordTimer);
-  if (S.buffer) S.buffer = S.buffer.slice(0, -1);
-  else S.text = S.text.slice(0, -1);
-  renderSend();
-}
-
-// ----- Dit & dah buttons mode: tap symbols instead of timing a held key -----
-const ddPad = $('#ddPad');
-const segButtons = [...document.querySelectorAll('.seg button')];
 const usingButtons = () => settings.sendInput === 'buttons';
 
-function setSendInput(mode) {
-  settings.sendInput = mode === 'buttons' ? 'buttons' : 'key';
-  saveSettings();
-  keyUp();
-  sendClear();
-  const buttons = usingButtons();
-  segButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.input === settings.sendInput)));
-  keyBtn.hidden = buttons;
-  ddPad.hidden = !buttons;
-  $('#sendHelpKey').hidden = buttons;
-  $('#sendHelpButtons').hidden = !buttons;
-  $('#ddSpace').hidden = !sendFree.checked;
-}
-segButtons.forEach((b) => b.addEventListener('click', () => setSendInput(b.dataset.input)));
-sendFree.addEventListener('change', () => { $('#ddSpace').hidden = !sendFree.checked; });
-
-// A short tone the length of a dit or dah at the sending speed
+// A short tone the length of a dit or dah at the sending speed (dit & dah buttons)
 function beep(sym) {
   const c = audio();
   stop();
@@ -906,40 +708,540 @@ function beep(sym) {
   beep.timer = setTimeout(() => { keyIsDown = false; }, len * 1000);
 }
 
-// The letter the sender should key next, if they're on track for the target
-function expectedNext() {
-  if (!S.target) return null;
-  const typed = S.text.replace(/ /g, '');
-  return S.target.startsWith(typed) ? S.target[typed.length] || null : null;
-}
+const STAGE_HTML = `
+  <div class="target"></div>
+  <div class="target-code"></div>
+  <div class="decoded" aria-live="polite"></div>
+  <div class="buffer">&nbsp;</div>
+  <div class="send-clock" hidden>0:00.0</div>
+  <div class="send-status" aria-live="polite"></div>
+  <button type="button" class="key" aria-label="Morse key: press and hold"></button>
+  <div class="dd-pad" hidden>
+    <div class="dd-row">
+      <button type="button" class="dd-btn dd-dit" aria-label="dit"><i class="sym-dit"></i><span>dit</span></button>
+      <button type="button" class="dd-btn dd-dah" aria-label="dah"><i class="sym-dah"></i><span>dah</span></button>
+    </div>
+    <div class="dd-row small">
+      <button type="button" class="btn dd-back">⌫ Undo</button>
+      <button type="button" class="btn primary dd-next">Next letter</button>
+      <button type="button" class="btn dd-space" hidden>Space</button>
+    </div>
+  </div>
+  <div class="buttons">
+    <button type="button" class="btn s-restart">Start over</button>
+    <button type="button" class="btn s-new">New word</button>
+    <button type="button" class="btn ghost s-hint">Play it for me</button>
+  </div>`;
 
-function tapSymbol(sym) {
-  if (S.failed) return;
-  clearTimeout(S.letterTimer);
-  clearTimeout(S.wordTimer);
-  if (S.buffer.length >= 7) return; // no Morse character is longer
-  S.buffer += sym;
-  beep(sym);
-  const btn = sym === '.' ? $('#ditBtn') : $('#dahBtn');
-  btn.classList.add('flash');
-  setTimeout(() => btn.classList.remove('flash'), 120);
-  renderSend();
-  if (!onTrack()) { failAttempt(); return; }
-  const expected = expectedNext();
-  if (expected && S.buffer === MORSE[expected]) {
-    S.letterTimer = setTimeout(endLetter, 350); // matched: accept it right away
+const fmtClock = (ms) => {
+  const s = ms / 1000;
+  return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+};
+
+class Sender {
+  /**
+   * opts.sentence   - true for the Sentences tab (WPM timing, mistakes restart only the word)
+   * opts.pickTarget - (previous) => next target text
+   * opts.freeToggle - checkbox that switches to free keying (Send tab only)
+   * opts.onDone     - called with { wpm, secs, mistakes, target } when a sentence is finished
+   */
+  constructor(panel, opts) {
+    this.panel = panel;
+    this.opts = opts;
+    const stage = panel.querySelector('.send-stage');
+    stage.innerHTML = STAGE_HTML;
+    const q = (sel) => stage.querySelector(sel);
+    this.el = {
+      target: q('.target'), code: q('.target-code'), decoded: q('.decoded'), buffer: q('.buffer'),
+      clock: q('.send-clock'), status: q('.send-status'), key: q('.key'), pad: q('.dd-pad'),
+      dit: q('.dd-dit'), dah: q('.dd-dah'), back: q('.dd-back'), next: q('.dd-next'), space: q('.dd-space'),
+      restart: q('.s-restart'), newBtn: q('.s-new'), hint: q('.s-hint'),
+    };
+    if (opts.sentence) {
+      this.el.target.classList.add('sentence');
+      this.el.newBtn.textContent = 'New sentence';
+      this.el.clock.hidden = false;
+    }
+    this.down = false;
+    this.downAt = 0;
+    this.buffer = '';
+    this.text = ''; // letters keyed so far (spaces only in free keying)
+    this.target = '';
+    this.letters = ''; // target without spaces
+    this.wordOf = []; // letter index -> word index
+    this.wordStart = []; // word index -> first letter index
+    this.unit = baseUnit();
+    this.timers = {};
+    this.failed = false; // input paused (showing a mistake or a finished target)
+    this.done = false;
+    this.attempt = 1;
+    this.mistakes = 0;
+    this.startedAt = 0;
+    this.lastSymbolAt = 0;
+    this.words = 0;
+    this.firstTry = 0;
+    this.bind();
+  }
+
+  get free() { return !!(this.opts.freeToggle && this.opts.freeToggle.checked); }
+
+  bind() {
+    const { key } = this.el;
+    key.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      key.setPointerCapture(e.pointerId);
+      this.keyDown();
+    });
+    key.addEventListener('pointerup', () => this.keyUp());
+    key.addEventListener('pointercancel', () => this.keyUp());
+    key.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.el.dit.addEventListener('click', () => this.tap('.'));
+    this.el.dah.addEventListener('click', () => this.tap('-'));
+    this.el.next.addEventListener('click', () => { clearTimeout(this.timers.letter); this.commit(); });
+    this.el.back.addEventListener('click', () => this.undo());
+    this.el.space.addEventListener('click', () => { clearTimeout(this.timers.letter); this.commit(); this.endWord(); });
+    this.el.restart.addEventListener('click', () => this.restart());
+    this.el.newBtn.addEventListener('click', () => this.newTarget());
+    this.el.hint.addEventListener('click', (e) => { e.currentTarget.blur(); if (this.target) play(this.target); });
+  }
+
+  status(text, tone = '') {
+    this.el.status.textContent = text;
+    this.el.status.className = 'send-status' + (tone ? ' ' + tone : '');
+  }
+
+  stopTimers() {
+    ['letter', 'word', 'fail', 'success'].forEach((k) => clearTimeout(this.timers[k]));
+    clearInterval(this.timers.clock);
+  }
+
+  setTarget(t) {
+    this.target = t;
+    this.letters = t.replace(/ /g, '');
+    this.wordOf = [];
+    this.wordStart = [];
+    let i = 0;
+    t.split(' ').forEach((word, w) => {
+      this.wordStart.push(i);
+      for (let k = 0; k < word.length; k++) { this.wordOf.push(w); i++; }
+    });
+  }
+
+  // Back to the start of the current target, clock reset
+  resetRun() {
+    this.stopTimers();
+    this.keyUp();
+    this.failed = false;
+    this.done = false;
+    this.buffer = '';
+    this.text = '';
+    this.mistakes = 0;
+    this.startedAt = 0;
+    this.lastSymbolAt = 0;
+    this.el.clock.textContent = fmtClock(0);
+    this.el.newBtn.classList.remove('primary');
+    this.render();
+  }
+
+  newTarget() {
+    this.setTarget(this.free ? '' : this.opts.pickTarget(this.target));
+    this.attempt = 1;
+    this.resetRun();
+    if (!this.target) this.status('');
+    else if (this.opts.sentence) this.status('The clock starts on your first dit or dah.');
+    else this.status('One attempt: any mistake and you start the word again.');
+  }
+
+  restart() {
+    if (this.failed && !this.done) return;
+    const hadInput = this.text || this.buffer || this.done;
+    this.resetRun();
+    if (!this.target || !hadInput) return;
+    if (this.opts.sentence) {
+      this.status('Starting again. The clock restarts on your first dit or dah.');
+    } else {
+      this.attempt++;
+      this.status(`Attempt ${this.attempt}: send the whole word again.`);
+    }
+  }
+
+  applyInputMode() {
+    const buttons = usingButtons();
+    this.keyUp();
+    this.el.key.hidden = buttons;
+    this.el.pad.hidden = !buttons;
+    this.panel.querySelectorAll('.help-key').forEach((p) => { p.hidden = buttons; });
+    this.panel.querySelectorAll('.help-buttons').forEach((p) => { p.hidden = !buttons; });
+    if (this.target) {
+      this.resetRun();
+      this.status(this.opts.sentence ? 'The clock starts on your first dit or dah.' : 'One attempt: any mistake and you start the word again.');
+    }
+  }
+
+  markStart() {
+    if (this.startedAt || !this.target) return;
+    this.startedAt = performance.now();
+    if (this.opts.sentence) {
+      clearInterval(this.timers.clock);
+      this.timers.clock = setInterval(() => {
+        this.el.clock.textContent = fmtClock(performance.now() - this.startedAt);
+      }, 100);
+    }
+  }
+
+  // false as soon as what's been keyed can no longer become the target
+  onTrack() {
+    if (!this.target) return true;
+    if (!this.letters.startsWith(this.text)) return false;
+    const expected = this.letters[this.text.length];
+    if (this.buffer && (!expected || !MORSE[expected].startsWith(this.buffer))) return false;
+    return true;
+  }
+
+  expectedNext() {
+    if (!this.target || !this.letters.startsWith(this.text)) return null;
+    return this.letters[this.text.length] || null;
+  }
+
+  fail() {
+    this.failed = true;
+    clearTimeout(this.timers.letter);
+    clearTimeout(this.timers.word);
+    if (this.buffer) { // show the wrong letter as it was keyed
+      this.text += REVERSE[this.buffer] || '*';
+      this.buffer = '';
+    }
+    let bad = 0;
+    while (bad < this.text.length && this.text[bad] === this.letters[bad]) bad++;
+    this.mistakes++;
+    this.render();
+    const decoded = this.el.decoded;
+    decoded.classList.remove('shake');
+    void decoded.offsetWidth; // restart the animation
+    decoded.classList.add('shake');
+
+    if (this.opts.sentence) {
+      // Only the word with the mistake has to be sent again; the clock keeps running
+      const w = this.wordOf[Math.min(bad, this.letters.length - 1)];
+      const restartAt = this.wordStart[w];
+      const word = this.target.split(' ')[w];
+      this.status(`Mistake! Send ${word} again.`, 'bad');
+      this.timers.fail = setTimeout(() => {
+        this.failed = false;
+        this.text = this.letters.slice(0, restartAt);
+        this.render();
+        this.status(`Carry on from ${word}. Mistakes: ${this.mistakes}`);
+      }, 1300);
+    } else {
+      this.status(`Mistake! Start ${this.target} again from the first letter.`, 'bad');
+      this.timers.fail = setTimeout(() => {
+        this.failed = false;
+        this.attempt++;
+        this.text = '';
+        this.render();
+        this.status(`Attempt ${this.attempt}: send the whole word again.`);
+      }, 1600);
+    }
+  }
+
+  commit() {
+    if (!this.buffer || this.failed) return;
+    this.text += REVERSE[this.buffer] || '*';
+    this.buffer = '';
+    if (!this.onTrack()) { this.fail(); return; }
+    this.render();
+    if (this.target && this.text === this.letters) this.complete();
+  }
+
+  complete() {
+    clearTimeout(this.timers.word);
+    clearInterval(this.timers.clock);
+    this.failed = true; // hold input until the next target
+    this.done = true;
+    if (this.opts.sentence) {
+      const secs = Math.max(0.5, (this.lastSymbolAt - this.startedAt) / 1000);
+      const wpm = morseUnits(this.target) / 50 / (secs / 60);
+      this.el.clock.textContent = fmtClock(secs * 1000);
+      const m = this.mistakes === 1 ? '1 mistake' : `${this.mistakes} mistakes`;
+      this.status(`Done! ${wpm.toFixed(1)} WPM in ${secs.toFixed(1)} s, ${m}.`, 'good');
+      this.el.newBtn.classList.add('primary');
+      this.opts.onDone?.({ wpm, secs, mistakes: this.mistakes, target: this.target });
+    } else {
+      this.words++;
+      if (this.attempt === 1) this.firstTry++;
+      const how = this.attempt === 1 ? 'first try!' : `on attempt ${this.attempt}.`;
+      this.status(`Correct, ${how} ${this.firstTry} of ${this.words} right first time.`, 'good');
+      this.timers.success = setTimeout(() => this.newTarget(), 1400);
+    }
+  }
+
+  endWord() {
+    if (this.free && this.text && !this.text.endsWith(' ')) {
+      this.text += ' ';
+      this.render();
+    }
+  }
+
+  undo() {
+    if (this.target || this.failed) return; // one attempt: no undo on targets
+    clearTimeout(this.timers.letter);
+    clearTimeout(this.timers.word);
+    if (this.buffer) this.buffer = this.buffer.slice(0, -1);
+    else this.text = this.text.slice(0, -1);
+    this.render();
+  }
+
+  keyDown() {
+    if (this.down || this.failed) return;
+    stop();
+    this.markStart();
+    this.down = true;
+    keyIsDown = true;
+    this.downAt = performance.now();
+    clearTimeout(this.timers.letter);
+    clearTimeout(this.timers.word);
+    toneOn();
+    this.el.key.classList.add('down');
+  }
+
+  keyUp() {
+    if (!this.down) return;
+    this.down = false;
+    keyIsDown = false;
+    toneOff();
+    this.el.key.classList.remove('down');
+
+    const now = performance.now();
+    this.lastSymbolAt = now;
+    const d = now - this.downAt;
+    const isDit = d < 2 * this.unit;
+    // Adapt to the sender's actual rhythm, within reason
+    const est = isDit ? d : d / 3;
+    const base = baseUnit();
+    this.unit = Math.min(base * 2, Math.max(base * 0.5, this.unit * 0.7 + est * 0.3));
+
+    this.buffer += isDit ? '.' : '-';
+    if (!this.onTrack()) { this.fail(); return; }
+    this.render();
+    this.timers.letter = setTimeout(() => this.commit(), 2.5 * this.unit);
+    this.timers.word = setTimeout(() => this.endWord(), 6 * this.unit);
+  }
+
+  tap(sym) {
+    if (this.failed) return;
+    this.markStart();
+    clearTimeout(this.timers.letter);
+    clearTimeout(this.timers.word);
+    if (this.buffer.length >= 7) return; // no Morse character is longer
+    this.buffer += sym;
+    this.lastSymbolAt = performance.now();
+    beep(sym);
+    const btn = sym === '.' ? this.el.dit : this.el.dah;
+    btn.classList.add('flash');
+    setTimeout(() => btn.classList.remove('flash'), 120);
+    if (!this.onTrack()) { this.fail(); return; }
+    this.render();
+    const expected = this.expectedNext();
+    if (expected && this.buffer === MORSE[expected]) {
+      this.timers.letter = setTimeout(() => this.commit(), 350); // matched: accept it right away
+    }
+  }
+
+  render() {
+    const { target: tEl, code: cEl, decoded } = this.el;
+    tEl.replaceChildren();
+    cEl.replaceChildren();
+
+    if (this.target) {
+      let matched = 0;
+      while (matched < this.text.length && this.text[matched] === this.letters[matched]) matched++;
+      let li = 0;
+      this.target.split(' ').forEach((word, wi) => {
+        if (wi) tEl.append(' ');
+        const wEl = el('span', 'word');
+        for (const ch of word) {
+          wEl.append(el('span', li < matched ? 'done' : li === matched ? 'next' : '', ch));
+          li++;
+        }
+        tEl.append(wEl);
+      });
+
+      if (this.opts.sentence) {
+        const next = this.letters[matched];
+        if (next && settings.sentenceHints) cEl.append(el('span', 'hint-letter', next), codeEl(MORSE[next]));
+      } else {
+        [...this.letters].forEach((ch, i) => {
+          const c = codeEl(MORSE[ch]);
+          c.style.opacity = i === matched ? '1' : '0.3';
+          cEl.append(c);
+        });
+      }
+
+      // What was keyed, split into the target's words, mistakes in red
+      decoded.replaceChildren();
+      [...this.text].forEach((ch, i) => {
+        if (i && this.wordOf[i] !== this.wordOf[i - 1] && this.wordOf[i] !== undefined) decoded.append(' ');
+        const s = el('span', '', ch);
+        if (i >= matched) s.style.color = 'var(--bad)';
+        decoded.append(s);
+      });
+      decoded.classList.toggle('success', this.text === this.letters);
+    } else {
+      tEl.textContent = 'Free keying';
+      decoded.textContent = this.text;
+      decoded.classList.remove('success');
+    }
+    this.el.buffer.textContent = this.buffer.replace(/\./g, '·').replace(/-/g, '–') || ' ';
+    this.el.back.hidden = !!this.target;
+    this.el.space.hidden = !this.free;
+  }
+
+  // Keyboard, while this sender's tab is open. Returns true if the key was used.
+  keydown(e) {
+    if (e.key === 'Backspace') { e.preventDefault(); this.undo(); return true; }
+    if (this.done && this.opts.sentence && e.key === 'Enter') { e.preventDefault(); this.newTarget(); return true; }
+    if (usingButtons()) {
+      if (e.repeat) return false;
+      if (e.key === 'ArrowLeft' || e.key === '.') { e.preventDefault(); this.tap('.'); return true; }
+      if (e.key === 'ArrowRight' || e.key === '-') { e.preventDefault(); this.tap('-'); return true; }
+      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(this.timers.letter); this.commit(); return true; }
+      if (e.code === 'Space') { e.preventDefault(); if (this.free) { this.commit(); this.endWord(); } return true; }
+      return false;
+    }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) this.keyDown();
+      return true;
+    }
+    return false;
+  }
+
+  keyup(e) {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!usingButtons()) this.keyUp();
+    }
   }
 }
 
-$('#ditBtn').addEventListener('click', () => tapSymbol('.'));
-$('#dahBtn').addEventListener('click', () => tapSymbol('-'));
-$('#ddNext').addEventListener('click', () => { clearTimeout(S.letterTimer); endLetter(); });
-$('#ddBack').addEventListener('click', sendUndo);
-$('#ddSpace').addEventListener('click', () => {
-  clearTimeout(S.letterTimer);
-  endLetter();
-  endWord();
+// ----- Shared send settings: input mode and speed (both tabs show the same controls) -----
+const segButtons = [...document.querySelectorAll('.seg button')];
+function setSendInput(mode) {
+  settings.sendInput = mode === 'buttons' ? 'buttons' : 'key';
+  saveSettings();
+  segButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.input === settings.sendInput)));
+  Object.values(senders).forEach((s) => s.applyInputMode());
+}
+segButtons.forEach((b) => b.addEventListener('click', () => setSendInput(b.dataset.input)));
+
+const sendWpmInputs = [...document.querySelectorAll('.send-wpm')];
+function syncSendWpm() {
+  sendWpmInputs.forEach((i) => { i.value = settings.sendWpm; });
+  document.querySelectorAll('.send-wpm-out').forEach((o) => { o.textContent = `${settings.sendWpm} WPM`; });
+}
+sendWpmInputs.forEach((input) => input.addEventListener('input', () => {
+  settings.sendWpm = Number(input.value);
+  saveSettings();
+  syncSendWpm();
+  Object.values(senders).forEach((s) => { s.unit = baseUnit(); });
+}));
+syncSendWpm();
+
+// ----- Send tab: words, numbers or both -----
+const sendFree = $('#sendFree');
+const sendSet = $('#sendSet');
+sendSet.value = settings.sendSet;
+
+function pickSendTarget(prev) {
+  let next;
+  do {
+    const number = settings.sendSet === 'numbers' || (settings.sendSet === 'mixed' && Math.random() < 0.4);
+    next = number ? randomNumber() : randomItem(SEND_WORDS);
+  } while (next === prev);
+  return next;
+}
+
+// ----- Sentences tab -----
+let sentenceQueue = [];
+function pickSentence(prev) {
+  if (!sentenceQueue.length) sentenceQueue = shuffleList(SENTENCES.filter((s) => s !== prev));
+  return sentenceQueue.pop();
+}
+function shuffleList(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const wpmHistory = store.get('sentenceHistory', []);
+
+function renderWpmBoard() {
+  const last = wpmHistory[wpmHistory.length - 1];
+  const recent = wpmHistory.slice(-10);
+  const best = wpmHistory.reduce((m, h) => Math.max(m, h.wpm), 0);
+  const avg = recent.length ? recent.reduce((s, h) => s + h.wpm, 0) / recent.length : 0;
+  $('#wpmLast').textContent = last ? last.wpm.toFixed(1) : '–';
+  $('#wpmBest').textContent = best ? best.toFixed(1) : '–';
+  $('#wpmAvg').textContent = avg ? avg.toFixed(1) : '–';
+  $('#wpmCount').textContent = wpmHistory.length;
+
+  const list = $('#wpmHistory');
+  list.replaceChildren();
+  wpmHistory.slice(-8).reverse().forEach((h) => {
+    const li = el('li');
+    const bar = el('span', 'wpm-bar');
+    bar.style.width = `${best ? Math.max(4, (h.wpm / best) * 100) : 0}%`;
+    const m = h.mistakes === 1 ? '1 mistake' : `${h.mistakes} mistakes`;
+    li.append(
+      el('span', 'wpm-num', h.wpm.toFixed(1)),
+      el('span', 'wpm-track', ''),
+      el('span', 'wpm-text', `${h.target} · ${h.secs.toFixed(1)} s · ${m}`),
+    );
+    li.querySelector('.wpm-track').append(bar);
+    list.append(li);
+  });
+  $('#wpmEmpty').hidden = wpmHistory.length > 0;
+}
+
+const sentenceHints = $('#sentenceHints');
+sentenceHints.checked = settings.sentenceHints;
+sentenceHints.addEventListener('change', () => {
+  settings.sentenceHints = sentenceHints.checked;
+  saveSettings();
+  senders.sentence.render();
 });
+
+$('#wpmReset').addEventListener('click', () => {
+  if (!wpmHistory.length || !confirm('Clear your sentence speed history?')) return;
+  wpmHistory.length = 0;
+  store.set('sentenceHistory', wpmHistory);
+  renderWpmBoard();
+});
+
+const senders = {
+  send: new Sender($('#tab-send'), { pickTarget: pickSendTarget, freeToggle: sendFree }),
+  sentence: new Sender($('#tab-sentence'), {
+    sentence: true,
+    pickTarget: pickSentence,
+    onDone: (result) => {
+      wpmHistory.push({ ...result, at: Date.now() });
+      if (wpmHistory.length > 50) wpmHistory.shift();
+      store.set('sentenceHistory', wpmHistory);
+      renderWpmBoard();
+    },
+  }),
+};
+
+sendFree.addEventListener('change', () => senders.send.newTarget());
+sendSet.addEventListener('change', () => {
+  settings.sendSet = sendSet.value;
+  saveSettings();
+  senders.send.newTarget();
+});
+window.addEventListener('blur', () => Object.values(senders).forEach((s) => s.keyUp()));
 
 // ---------- TRANSLATE ----------
 const transIn = $('#transIn');
@@ -1037,21 +1339,9 @@ $('#transCopy').addEventListener('click', async (e) => {
 const isTyping = (el) => el && el.matches && el.matches('input:not([type=range]):not([type=checkbox]), select, textarea');
 
 document.addEventListener('keydown', (e) => {
-  if (activeTab === 'send' && !isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    if (e.key === 'Backspace') { e.preventDefault(); sendUndo(); return; }
-    if (usingButtons()) {
-      if (e.repeat) return;
-      if (e.key === 'ArrowLeft' || e.key === '.') { e.preventDefault(); tapSymbol('.'); }
-      else if (e.key === 'ArrowRight' || e.key === '-') { e.preventDefault(); tapSymbol('-'); }
-      else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(S.letterTimer); endLetter(); }
-      else if (e.code === 'Space') { e.preventDefault(); if (sendFree.checked) { endLetter(); endWord(); } }
-      return;
-    }
-    if (e.code === 'Space') {
-      e.preventDefault();
-      if (!e.repeat) keyDown();
-      return;
-    }
+  const sender = senders[activeTab];
+  if (sender && !isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (sender.keydown(e)) return;
   }
 
   if (activeTab !== 'listen' || !L.running) return;
@@ -1068,11 +1358,13 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keyup', (e) => {
-  if (activeTab === 'send' && e.code === 'Space' && !isTyping(e.target)) {
-    e.preventDefault();
-    if (!usingButtons()) keyUp();
-  }
+  const sender = senders[activeTab];
+  if (sender && !isTyping(e.target)) sender.keyup(e);
 });
+
+// ---------- Logo: "MORSE" in dits and dahs (tap to hear it) ----------
+for (const ch of 'MORSE') $('#logoCode').append(codeEl(MORSE[ch]));
+$('#brand').addEventListener('click', () => play('MORSE'));
 
 // ---------- Boot ----------
 setSendInput(settings.sendInput);
