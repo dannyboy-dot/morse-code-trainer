@@ -339,10 +339,18 @@ tabButtons.forEach((b) => b.addEventListener('click', () => showTab(b.dataset.ta
 // ---------- Settings panel ----------
 const settingsBtn = $('#settingsBtn');
 const settingsPanel = $('#settings');
-settingsBtn.addEventListener('click', () => {
-  const open = settingsPanel.hidden;
+function setSettingsOpen(open) {
   settingsPanel.hidden = !open;
   settingsBtn.setAttribute('aria-expanded', String(open));
+}
+settingsBtn.addEventListener('click', () => setSettingsOpen(settingsPanel.hidden));
+$('#settingsClose').addEventListener('click', () => setSettingsOpen(false));
+// The panel floats over the page: tap outside it or press Esc to close
+document.addEventListener('pointerdown', (e) => {
+  if (!settingsPanel.hidden && !settingsPanel.contains(e.target) && !settingsBtn.contains(e.target)) setSettingsOpen(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !settingsPanel.hidden) setSettingsOpen(false);
 });
 
 const sliders = {
@@ -770,7 +778,7 @@ const STAGE_HTML = `
   <div class="buttons">
     <button type="button" class="btn s-restart">Start over</button>
     <button type="button" class="btn s-new">New word</button>
-    <button type="button" class="btn ghost s-hint">Play it for me</button>
+    <button type="button" class="btn ghost s-hint">▶ Hear it</button>
   </div>`;
 
 const fmtClock = (ms) => {

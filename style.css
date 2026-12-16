@@ -153,15 +153,28 @@ kbd {
 }
 .icon-btn[aria-expanded="true"] { border-color: var(--accent); }
 
-/* ---------- Settings ---------- */
+/* ---------- Settings: a card floating under the top bar ---------- */
 .settings {
+  position: fixed;
+  top: 64px;
+  right: 1rem;
+  z-index: 30;
+  width: min(440px, calc(100% - 2rem));
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem 1.5rem;
-  padding: 1rem 1.25rem;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem 1.25rem;
+  padding: 1rem 1.15rem 1.15rem;
   background: var(--bg-raised);
-  border-bottom: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.55);
 }
+.settings-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+.settings-head h2 { font-size: 1.05rem; }
+.close-btn { padding: 0.25rem 0.6rem; font-size: 0.85rem; }
+.settings .test-sound { grid-column: 1 / -1; }
 .settings[hidden] { display: none; }
 .settings label { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.3rem 0.5rem; font-size: 0.85rem; color: var(--muted); }
 .settings label input { grid-column: 1 / -1; }
@@ -351,6 +364,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .diff .miss { color: var(--bad); text-decoration: underline; }
 
 .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+.send-stage > .buttons { flex-wrap: nowrap; width: 100%; max-width: 420px; }
+.send-stage > .buttons .btn { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
 .buttons.left { justify-content: flex-start; margin-top: 1rem; }
 
 .btn {
@@ -657,7 +672,8 @@ footer {
   .buffer { font-size: 1.2rem; }
   .key { width: 128px; height: 128px; }
   .dd-btn { height: 104px; }
-  .stage .buttons .btn { padding: 0.5rem 0.95rem; font-size: 0.9rem; }
+  .stage .buttons .btn { padding: 0.5rem 0.75rem; font-size: 0.9rem; }
+  .settings { top: 58px; right: 0.6rem; width: calc(100% - 1.2rem); grid-template-columns: 1fr; max-height: calc(100dvh - 58px - 80px); }
   .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
   footer { padding: 1rem 1rem 0.5rem; }
   .options { grid-template-columns: 1fr; }
